@@ -334,8 +334,12 @@
 		border-right: 1px solid var(--map-border-strong);
 		display: flex;
 		flex-direction: column;
-		overflow: hidden;
+		/* Scrolls as a whole: with only the results scrolling, a low window had no room left for them. */
+		overflow: hidden auto;
 		font-family: var(--map-font-body);
+	}
+	.panel > :global(*) {
+		flex-shrink: 0;
 	}
 	@media (max-width: 759px) {
 		/* Stacked under the map: full width, grows with its content (the page scrolls). */
@@ -459,9 +463,7 @@
 	}
 	.rows {
 		padding: 0 20px 14px;
-		flex: 1;
-		min-height: 0;
-		overflow: hidden auto;
+		flex: 1 0 auto;
 		display: flex;
 		flex-direction: column;
 		gap: 11px;
