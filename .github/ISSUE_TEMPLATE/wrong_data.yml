@@ -1,0 +1,19 @@
+name: Wrong or missing results
+description: A number, party or place is wrong or missing (Deutsch ist auch in Ordnung)
+labels: [bug]
+body:
+  - type: input
+    attributes:
+      label: Election and place
+      placeholder: Gemeinderatswahl 09.06.2024, Böblingen
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: What is shown, and what would be right?
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Source
+      description: Where the right numbers can be found, e.g. the page on wahlergebnisse.komm.one

@@ -8,6 +8,7 @@ import {
 import { dev } from '$app/env';
 import { ADMIN_PASSWORD, SESSION_SECRET } from '$app/env/private';
 import { eq } from 'drizzle-orm';
+import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import { getTextDirection } from '#lib/paraglide/runtime.js';
 import { paraglideMiddleware } from '#lib/paraglide/server.js';
 import { SESSION_COOKIE_NAME, verifySessionToken } from '#lib/server/auth/session.ts';
@@ -27,6 +28,10 @@ export const init: ServerInit = async () => {
 		if (weak(ADMIN_PASSWORD, 12)) throw new Error('ADMIN_PASSWORD must be at least 12 characters');
 		if (weak(SESSION_SECRET, 32))
 			throw new Error('SESSION_SECRET must be at least 32 characters (openssl rand -hex 32)');
+
+		// Relative to the working directory: the repo root, or /app in the image. In development,
+		// `bun run db:migrate` stays a deliberate step.
+		await migrate(db, { migrationsFolder: 'drizzle' });
 	}
 	await db
 		.update(crawlRun)

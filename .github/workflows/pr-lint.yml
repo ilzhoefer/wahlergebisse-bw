@@ -1,0 +1,31 @@
+name: PR Lint
+
+# Titles and labels as in munify-chase and munify-delegator: the title becomes the line in the release
+# notes, the label its section (.github/release.yml).
+on:
+  pull_request:
+    types: [opened, labeled, unlabeled, synchronize, edited]
+
+permissions: {}
+
+jobs:
+  pr-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const LABELS = [
+              'PR: Feature', 'PR: Enhancement', 'PR: Bug', 'PR: Performance', 'PR: Refactor',
+              'PR: Infrastructure', 'PR: Tests', 'documentation', 'dependencies',
+            ];
+            const TYPES = [
+              'feat', 'fix', 'style', 'refactor', 'perf', 'docs', 'test', 'chore', 'build', 'ci', 'deps',
+            ];
+            const { title, labels } = context.payload.pull_request;
+            const errors = [];
+            if (!new RegExp(`^(${TYPES.join('|')})(\\s*\\(.+\\))?\\s*:\\s*.+$`).test(title))
+              errors.push(`The title must look like "feat (Map): add a legend" or "fix: …". Types: ${TYPES.join(', ')}`);
+            if (!labels.some((l) => LABELS.includes(l.name)))
+              errors.push(`The PR needs at least one of these labels: ${LABELS.join(', ')}`);
+            if (errors.length) core.setFailed(errors.join('\n'));

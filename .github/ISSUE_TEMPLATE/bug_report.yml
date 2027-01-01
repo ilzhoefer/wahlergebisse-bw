@@ -1,0 +1,17 @@
+name: Bug report
+description: Something doesn't work (Deutsch ist auch in Ordnung)
+labels: [bug]
+body:
+  - type: textarea
+    attributes:
+      label: What happens, and what did you expect?
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Link
+      description: The address of the page. On the map it contains the whole view.
+  - type: input
+    attributes:
+      label: Version and browser
+      description: The version is at the bottom of the page.

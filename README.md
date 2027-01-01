@@ -182,8 +182,8 @@ locally (rather than the `bun run dev` server), `docker-compose.yaml` also has a
 
 ```sh
 docker compose up -d db
-bun run db:migrate   # still required, the app container doesn't run migrations on startup
-docker compose up --build app
+docker compose up --build app   # applies the migrations on startup
+bun run db:seed                 # in a second terminal, the first time
 ```
 
 This serves the app at `http://localhost:3000`. There's no hot reload, so rebuild with
@@ -192,7 +192,8 @@ not for day-to-day development.
 
 ## Deploying
 
-The image published by `.github/workflows/publish-image.yml` (on pushes to `main` and `v*` tags)
+Releases are published as `ghcr.io/ilzhoefer/wahlergebisse-bw:latest` (also `:1.2.3` and `:1.2`, to pin
+one), see [CONTRIBUTING](CONTRIBUTING.md#releases). `:main` is the state of the `main` branch. The image
 contains only the built app, with no database and no election results. The boundary files and mandate JSONs
 under `src/lib/` are bundled into the build; everything else lives in PostgreSQL. To set up a new
 deployment:
@@ -200,8 +201,9 @@ deployment:
 1. Provide a PostgreSQL database and set `DATABASE_URL`, `ADMIN_PASSWORD` and `SESSION_SECRET` for
    the container, plus `OPERATOR_NAME`, `OPERATOR_ADDRESS` and `OPERATOR_EMAIL` for the Impressum and
    Datenschutz pages. They are read at runtime and kept out of the repo, see `.env.example`.
-2. From a checkout of this repo, with `DATABASE_URL` pointing at that database, run
-   `bun run db:migrate` and `bun run db:seed`. The container does neither on startup.
+2. Start the container. It applies the database migrations on every start, so an update needs no extra
+   step. Then, from a checkout of this repo with `DATABASE_URL` pointing at that database, run
+   `bun run db:seed` once.
 3. Log in at `/admin` and crawl each election you want to show. The crawl also runs the open-data
    and Statistisches Landesamt imports.
 4. Behind a reverse proxy, set adapter-node's `ORIGIN` (link previews, `sitemap.xml`) and
@@ -210,7 +212,9 @@ deployment:
 Operating notes:
 
 - The image runs as the unprivileged `bun` user and has a Docker `HEALTHCHECK` on `/healthz`, which
-  answers 200 while the app reaches its database and 503 otherwise.
+  answers 200 while the app reaches its database and 503 otherwise, with the running version and commit.
+- rumble's engine ends the process if it crashes, so let the container restart automatically.
+- Back up the database before an update: going back to an older image doesn't undo its migrations.
 - Admin sessions are stateless signed cookies valid for 24 hours. There is no session store, so the
   only way to log every session out at once (e.g. after a leaked password) is to change
   `SESSION_SECRET` and restart.
