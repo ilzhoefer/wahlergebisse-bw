@@ -59,6 +59,10 @@ const WAHLBEZIRK_POSTAL: Record<string, PostalCatchments> = {
 	'2026-03-08': postal20260308
 };
 
+// Who was elected is only published for these: Gemeinderat, Ortschaftsrat and "Andere" (a few
+// Ortschaftsräte under other names). Kreistag has a step of its own, the other Wahlarten no seats.
+const SEAT_TABLE_TYPES = [6, 8, 10];
+
 export interface CrawlParams {
 	date: string;
 	electionTypeId: number;
@@ -233,7 +237,9 @@ export async function runCrawl(db: Db, params: CrawlParams, log: Logger) {
 	stepTick('Gewählte Mitglieder abrufen');
 	// Kreistag members are only published per Landkreis, not per Gemeinde.
 	if (params.electionTypeId === 5) await getElectedKreistagMembers(db, params.date, log);
-	else await getElectedMembers(db, cityList, params.date, params.electionTypeId, log, parallel);
+	else if (SEAT_TABLE_TYPES.includes(params.electionTypeId))
+		await getElectedMembers(db, cityList, params.date, params.electionTypeId, log, parallel);
+	else log('Keine Sitzdaten bei dieser Wahlart, überspringe');
 
 	stepTick('Kandidierende auswerten');
 	// Needs the elected members above; only list elections have candidates.
