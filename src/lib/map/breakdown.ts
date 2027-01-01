@@ -48,6 +48,12 @@ export function votersOf(b: RegionBreakdown | null | undefined): number | null {
 	return b?.turnout == null || b.eligible == null ? null : (b.turnout / 100) * b.eligible;
 }
 
+/** All votes of an area, also those for parties not among `rows`: from a party's votes and its share. */
+export function votesCastOf(b: RegionBreakdown | null | undefined): number | null {
+	const r = b?.rows.find((r) => r.voteCount && r.votePercent);
+	return r ? (r.voteCount! / r.votePercent!) * 100 : null;
+}
+
 /** Signed vote-count difference, e.g. "+1.234". */
 export function fmtVoteDiff(v: number | null | undefined): string {
 	return v == null ? '–' : (v > 0 ? '+' : '') + fmtNum(v);

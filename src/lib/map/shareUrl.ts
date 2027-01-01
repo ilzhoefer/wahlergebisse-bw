@@ -12,9 +12,10 @@ import type { MapLevel } from '#lib/map/path.ts';
 import { KREISFREIE_STADT_RS } from '#lib/map/rs.ts';
 
 export type ShareEbene = 'Regierungsbezirk' | 'Kreis' | 'Gemeinde' | 'Wahlkreis';
-/** The map's colouring modes: the server's, plus two the client builds itself (the server never
- * sees them) — Veränderung from two Hochburg queries, Punkte (dot density) from breakdowns. */
-export type VisualMode = MapInformationMode | 'Veränderung' | 'Punkte';
+/** The map's colouring modes: the server's, plus three the client builds itself (the server never
+ * sees them) — Veränderung and Briefwahl (against Urne) from two Hochburg queries each, Punkte (dot
+ * density) from breakdowns. */
+export type VisualMode = MapInformationMode | 'Veränderung' | 'Briefwahl' | 'Punkte';
 
 export interface ShareState {
 	wahl?: number;
@@ -44,6 +45,7 @@ const MODE_SLUGS: [string, VisualMode][] = [
 	['hochburg', 'Hochburg'],
 	['splitting', 'Stimmensplitting'],
 	['veraenderung', 'Veränderung'],
+	['briefwahl', 'Briefwahl'],
 	['punkte', 'Punkte']
 ];
 const EBENEN: ShareEbene[] = ['Regierungsbezirk', 'Kreis', 'Gemeinde', 'Wahlkreis'];

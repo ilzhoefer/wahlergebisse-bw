@@ -8,6 +8,7 @@ const PAGES = [
 	'/?wahl=2&datum=2025-02-23',
 	`/?wahl=6&datum=2024-06-09&gebiet=${BOEBLINGEN.rs}`,
 	'/?wahl=2&datum=2025-02-23&modus=veraenderung',
+	'/?wahl=2&datum=2025-02-23&modus=briefwahl',
 	`/gemeinde/${BOEBLINGEN.rs}`,
 	`/kandidat/${encodeURIComponent(person)}`,
 	'/listenspringer',

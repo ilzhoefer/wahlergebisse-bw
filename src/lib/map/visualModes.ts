@@ -12,6 +12,7 @@ export const VISUAL_MODES: VisualMode[] = [
 	'Veränderung',
 	'2. Stärkste Partei',
 	'Stimmensplitting',
+	'Briefwahl',
 	'Punkte'
 ];
 
@@ -29,6 +30,8 @@ export function visualModeLabel(mode: VisualMode): string {
 			return m.map_info_stimmensplitting();
 		case 'Veränderung':
 			return m.map_info_veraenderung();
+		case 'Briefwahl':
+			return m.wahlbezirke_brief();
 		case 'Punkte':
 			return m.map_info_punkte();
 	}
@@ -52,6 +55,8 @@ export function visualModeHint(mode: VisualMode, available: boolean): string {
 			return available
 				? m.map_mode_hint_veraenderung()
 				: m.map_mode_hint_veraenderung_unavailable();
+		case 'Briefwahl':
+			return m.map_mode_hint_briefwahl();
 		case 'Punkte':
 			return m.map_mode_hint_punkte();
 	}

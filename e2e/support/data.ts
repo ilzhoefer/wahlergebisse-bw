@@ -371,6 +371,13 @@ export function totals(e: Election, gemeinden: Gemeinde[], votetype = 0) {
 	};
 }
 
+/** The same Gemeinden with only their postal or only their other Wahlbezirke, for `totals`. */
+export const onlyBallots = (kind: 'urne' | 'brief', gemeinden: Gemeinde[]): Gemeinde[] =>
+	gemeinden.map((x) => ({
+		...x,
+		stations: x.stations.filter((s) => s.postal === (kind === 'brief'))
+	}));
+
 /** The elected, most votes first: seats by D'Hondt, within a list by personal votes. */
 export function elected(e: Election, gemeinden: Gemeinde[]): { list: string; name: string }[] {
 	const people = new Map<string, Map<string, number>>();
