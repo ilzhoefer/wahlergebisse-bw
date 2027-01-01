@@ -1,11 +1,12 @@
 /**
  * Stands in for wahlergebnisse.komm.one: answers the crawler's requests from ./data.ts in the same JSON
  * (and, for a Landkreis, CSV) format, and 404 for everything else, which is also what the real one does
- * for a Gemeinde that publishes nothing.
+ * for a Gemeinde that publishes nothing. ./fake-landtag.ts has the two Landtagswahlen's other formats.
  *
  * Run with: bun e2e/support/fake-komm-one.ts [port]
  */
 import { createServer } from 'node:http';
+import { html5File, statistikFile } from './fake-landtag.ts';
 import {
 	BUNDESTAG,
 	BUERGERMEISTER,
@@ -29,11 +30,12 @@ const row = (labelKurz: string, zahl: number, prozent?: string) => ({
 	prozent
 });
 
+const viaApi = (e: Election, gemeinde: Gemeinde) => (e.viaApi ?? e.gemeinden).includes(gemeinde);
 const kreisOf = (ags: string) => ags.slice(0, 5) + '000';
 const isKreisfrei = (ags: string) => ags.endsWith('000');
 
 function termine(gemeinde: Gemeinde) {
-	const dates = ELECTIONS.filter((e) => e.gemeinden.includes(gemeinde)).map((e) => e.date);
+	const dates = ELECTIONS.filter((e) => viaApi(e, gemeinde)).map((e) => e.date);
 	return {
 		termine: [...new Set(dates)].map((d) => ({ date: d.split('-').reverse().join('.') }))
 	};
@@ -128,7 +130,12 @@ function openDataCsv() {
 
 /** The answer for a path, or null for a 404. A string is sent as it is, anything else as JSON. */
 function answer(path: string): unknown {
-	let m = /^\/(\d{8})\/api\/termine\.json$/.exec(path);
+	let m = /^\/wahltermin-20210314\/(\d{8})\/html5\/(.+)$/.exec(path);
+	if (m) return html5File(m[1], m[2]);
+	m = /^\/ltw26\/(.+)$/.exec(path);
+	if (m) return statistikFile(m[1]);
+
+	m = /^\/(\d{8})\/api\/termine\.json$/.exec(path);
 	if (m) {
 		const gemeinde = GEMEINDEN.find((x) => x.ags === m![1]);
 		return gemeinde ? termine(gemeinde) : null;
@@ -156,7 +163,7 @@ function answer(path: string): unknown {
 		return file === 'opendata/gemeinden.csv' ? openDataCsv() : null;
 	}
 
-	const own = today.filter((e) => e.gemeinden.includes(gemeinde));
+	const own = today.filter((e) => viaApi(e, gemeinde));
 	if (file === 'api/termin.json') return own.length ? termin(own, gemeinde.name) : null;
 
 	m = /^api\/wahlraum_(\d+)\.json$/.exec(file);
@@ -187,6 +194,6 @@ createServer((req, res) => {
 	if (req.url === '/') return res.end('ok'); // Playwright waits for this
 	const body = answer(req.url ?? '');
 	if (body === null) return res.writeHead(404).end();
-	res.setHeader('Content-Type', typeof body === 'string' ? 'text/csv' : 'application/json');
+	res.setHeader('Content-Type', typeof body === 'string' ? 'text/plain' : 'application/json');
 	res.end(typeof body === 'string' ? body : JSON.stringify(body));
 }).listen(port, '127.0.0.1', () => console.log(`fake komm.one on http://127.0.0.1:${port}`));

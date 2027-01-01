@@ -8,6 +8,7 @@
 export const GEMEINDERAT = 6;
 export const KREISTAG = 5;
 export const BUNDESTAG = 2;
+export const LANDTAG = 3;
 export const EUROPA = 1;
 export const BUERGERMEISTER = 7;
 
@@ -72,6 +73,34 @@ export const GEMEINDEN: Gemeinde[] = [
 ];
 export const BOEBLINGEN = GEMEINDEN[1];
 export const STUTTGART = GEMEINDEN[0];
+export const LEONBERG = GEMEINDEN[2];
+export const HERRENBERG = GEMEINDEN[3];
+export const GOEPPINGEN = GEMEINDEN[4];
+export const KARLSRUHE = GEMEINDEN[5];
+export const FREIBURG = GEMEINDEN[6];
+
+/** The Landtag's Wahlkreise, as in src/lib/server/scraper/vote-districts/. The stations of a Gemeinde
+ * with several are spread over them: Stuttgart's in pairs of Urnen- and Briefwahlbezirk. */
+const LANDTAG_WAHLKREISE: Record<string, number[]> = {
+	S: [1, 2, 3, 4],
+	BB: [5],
+	LEO: [6],
+	HBG: [6],
+	GP: [10],
+	KA: [27, 28],
+	FR: [46, 47],
+	KN: [56],
+	TUE: [62],
+	UL: [64]
+};
+export function wahlkreisOf(gemeinde: Gemeinde, station: Gemeinde['stations'][number]): number {
+	const wks = LANDTAG_WAHLKREISE[gemeinde.code];
+	const i = gemeinde.stations.indexOf(station);
+	return wks[Math.min(gemeinde === STUTTGART ? Math.floor(i / 2) : i, wks.length - 1)];
+}
+/** What the Gemeinden contribute to one Wahlkreis, for `totals`. */
+export const inWahlkreis = (wk: number, gemeinden: Gemeinde[]): Gemeinde[] =>
+	gemeinden.map((x) => ({ ...x, stations: x.stations.filter((s) => wahlkreisOf(x, s) === wk) }));
 
 /** Publishes nothing itself; its Landkreis's open data has its result of the Bundestagswahl 2025. */
 export const OPEN_DATA_GEMEINDE = { rs: 81150051051, name: 'Weil im Schönbuch' };
@@ -108,6 +137,8 @@ export interface Election {
 	date: string;
 	title: string;
 	gemeinden: Gemeinde[];
+	/** Those of them that publish it on komm.one's API; all, if missing. See fake-landtag.ts for the others. */
+	viaApi?: Gemeinde[];
 	lists: Liste[];
 	/** 0 = Erst-/Listenstimme, 1 = Zweitstimme. */
 	votetypes: { id: number; titel: string }[];
@@ -182,6 +213,28 @@ export const ELECTIONS: Election[] = [
 		lists: PARTIES,
 		votetypes: TWO_VOTES,
 		swing: [4, -2, -2, 8, -4]
+	},
+	{
+		id: 172,
+		type: LANDTAG,
+		date: '2021-03-14',
+		title: 'Landtagswahl BW 2021',
+		gemeinden: GEMEINDEN.slice(0, 7),
+		viaApi: [KARLSRUHE],
+		lists: PARTIES,
+		votetypes: ONE_VOTE,
+		swing: [-3, 8, -3, -2, 1]
+	},
+	{
+		id: 20260308, // given by the importer, see statistikElectionId
+		type: LANDTAG,
+		date: '2026-03-08',
+		title: 'Landtagswahl 2026',
+		gemeinden: GEMEINDEN,
+		viaApi: [],
+		lists: [...PARTIES, LOCAL[4]],
+		votetypes: TWO_VOTES,
+		swing: [2, 4, -4, 6, -3, -8]
 	},
 	{
 		id: 51,
@@ -264,6 +317,12 @@ export function stationResult(
 	const total = validBallots * (personal ? SEATS - 2 : 1);
 
 	const place = e.type === KREISTAG ? { code: 'KT' + gemeinde.ags.slice(2, 5) } : gemeinde;
+	const wahlkreis =
+		e.type === LANDTAG &&
+		wahlkreisOf(
+			GEMEINDEN.find((x) => x.rs === gemeinde.rs)!,
+			station
+		);
 	let left = total;
 	const lists = e.lists.map((list, i) => {
 		const votes = i === e.lists.length - 1 ? left : Math.round((total * weights[i]) / sum);
@@ -278,8 +337,11 @@ export function stationResult(
 				})
 			: [];
 		// Erststimmen go to a person: "Mustermann-BB1, CDU", with the full name in the long label.
-		const person = `Mustermann-${gemeinde.code}${i + 1}`;
-		return e.type === BUNDESTAG && votetype === 0
+		const person =
+			e.type === LANDTAG
+				? `Mustermann-W${wahlkreis}K${i + 1}`
+				: `Mustermann-${gemeinde.code}${i + 1}`;
+		return (e.type === BUNDESTAG || e.type === LANDTAG) && votetype === 0
 			? {
 					list,
 					label: `${person}, ${list.name}`,
