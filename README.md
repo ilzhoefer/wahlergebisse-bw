@@ -177,11 +177,6 @@ labels are translated (see `mapModeLabel`/`visualModeLabel` in `src/routes/+page
 > `node node_modules/drizzle-kit/bin.cjs generate`. The app itself runs fine on Bun; only the
 > drizzle-kit CLI is affected.
 
-> **Patched dependency**: `@m1212e/rumble` is patched (see `patches/`, applied automatically by
-> `bun install` via `patchedDependencies` in `package.json`) to fix a missing `bigint` SQL-type case
-> in its ability-filter internals. Our schema uses `bigint` extensively (`rs`, `ags`). If upgrading
-> `@m1212e/rumble`, check whether upstream has fixed this before re-patching.
-
 ## Building
 
 ```sh
