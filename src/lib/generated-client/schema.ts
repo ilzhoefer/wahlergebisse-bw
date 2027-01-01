@@ -7,16 +7,221 @@
 import type { IntrospectionQuery } from 'graphql';
 export const schema = {
 	__schema: {
-		queryType: { name: 'Query', kind: 'OBJECT', __proto__: null },
+		queryType: {
+			name: 'Query',
+			kind: 'OBJECT'
+		},
 		mutationType: null,
 		subscriptionType: null,
 		types: [
-			{ kind: 'SCALAR', name: 'BigInt' },
+			{
+				kind: 'OBJECT',
+				name: 'Address',
+				fields: [
+					{
+						name: 'streetAddress',
+						type: {
+							kind: 'SCALAR',
+							name: 'String',
+							ofType: null
+						},
+						args: []
+					},
+					{
+						name: 'locality',
+						type: {
+							kind: 'SCALAR',
+							name: 'String',
+							ofType: null
+						},
+						args: []
+					},
+					{
+						name: 'region',
+						type: {
+							kind: 'SCALAR',
+							name: 'String',
+							ofType: null
+						},
+						args: []
+					},
+					{
+						name: 'postalCode',
+						type: {
+							kind: 'SCALAR',
+							name: 'String',
+							ofType: null
+						},
+						args: []
+					},
+					{
+						name: 'countryCode',
+						type: {
+							kind: 'SCALAR',
+							name: 'String',
+							ofType: null
+						},
+						args: []
+					}
+				],
+				interfaces: []
+			},
+			{
+				kind: 'SCALAR',
+				name: 'String'
+			},
+			{
+				kind: 'INPUT_OBJECT',
+				name: 'AddressInput',
+				inputFields: [
+					{
+						name: 'streetAddress',
+						type: {
+							kind: 'NON_NULL',
+							ofType: {
+								name: 'String',
+								kind: 'SCALAR',
+								ofType: null
+							}
+						}
+					},
+					{
+						name: 'locality',
+						type: {
+							kind: 'SCALAR',
+							name: 'String',
+							ofType: null
+						}
+					},
+					{
+						name: 'region',
+						type: {
+							kind: 'SCALAR',
+							name: 'String',
+							ofType: null
+						}
+					},
+					{
+						name: 'postalCode',
+						type: {
+							kind: 'SCALAR',
+							name: 'String',
+							ofType: null
+						}
+					},
+					{
+						name: 'countryCode',
+						type: {
+							kind: 'NON_NULL',
+							ofType: {
+								name: 'String',
+								kind: 'SCALAR',
+								ofType: null
+							}
+						}
+					}
+				]
+			},
+			{
+				kind: 'SCALAR',
+				name: 'BigInt'
+			},
 			{
 				kind: 'INPUT_OBJECT',
 				name: 'BigIntWhereInputArgument',
-				isOneOf: void 0,
 				inputFields: [
+					{
+						name: 'eq',
+						type: {
+							kind: 'SCALAR',
+							name: 'BigInt',
+							ofType: null
+						}
+					},
+					{
+						name: 'ne',
+						type: {
+							kind: 'SCALAR',
+							name: 'BigInt',
+							ofType: null
+						}
+					},
+					{
+						name: 'in',
+						type: {
+							kind: 'LIST',
+							ofType: {
+								kind: 'NON_NULL',
+								ofType: {
+									name: 'BigInt',
+									kind: 'SCALAR',
+									ofType: null
+								}
+							}
+						}
+					},
+					{
+						name: 'notIn',
+						type: {
+							kind: 'LIST',
+							ofType: {
+								kind: 'NON_NULL',
+								ofType: {
+									name: 'BigInt',
+									kind: 'SCALAR',
+									ofType: null
+								}
+							}
+						}
+					},
+					{
+						name: 'isNull',
+						type: {
+							kind: 'SCALAR',
+							name: 'Boolean',
+							ofType: null
+						}
+					},
+					{
+						name: 'isNotNull',
+						type: {
+							kind: 'SCALAR',
+							name: 'Boolean',
+							ofType: null
+						}
+					},
+					{
+						name: 'gt',
+						type: {
+							kind: 'SCALAR',
+							name: 'BigInt',
+							ofType: null
+						}
+					},
+					{
+						name: 'gte',
+						type: {
+							kind: 'SCALAR',
+							name: 'BigInt',
+							ofType: null
+						}
+					},
+					{
+						name: 'lt',
+						type: {
+							kind: 'SCALAR',
+							name: 'BigInt',
+							ofType: null
+						}
+					},
+					{
+						name: 'lte',
+						type: {
+							kind: 'SCALAR',
+							name: 'BigInt',
+							ofType: null
+						}
+					},
 					{
 						name: 'AND',
 						type: {
@@ -26,53 +231,58 @@ export const schema = {
 								ofType: {
 									name: 'BigIntWhereInputArgument',
 									kind: 'INPUT_OBJECT',
-									ofType: null,
-									__proto__: null
+									ofType: null
 								}
 							}
-						},
-						defaultValue: void 0
+						}
+					},
+					{
+						name: 'OR',
+						type: {
+							kind: 'LIST',
+							ofType: {
+								kind: 'NON_NULL',
+								ofType: {
+									name: 'BigIntWhereInputArgument',
+									kind: 'INPUT_OBJECT',
+									ofType: null
+								}
+							}
+						}
 					},
 					{
 						name: 'NOT',
 						type: {
 							kind: 'INPUT_OBJECT',
 							name: 'BigIntWhereInputArgument',
-							ofType: null,
-							__proto__: null
-						},
-						defaultValue: void 0
-					},
-					{
-						name: 'OR',
-						type: {
-							kind: 'LIST',
-							ofType: {
-								kind: 'NON_NULL',
-								ofType: {
-									name: 'BigIntWhereInputArgument',
-									kind: 'INPUT_OBJECT',
-									ofType: null,
-									__proto__: null
-								}
-							}
-						},
-						defaultValue: void 0
-					},
+							ofType: null
+						}
+					}
+				]
+			},
+			{
+				kind: 'SCALAR',
+				name: 'Boolean'
+			},
+			{
+				kind: 'INPUT_OBJECT',
+				name: 'BooleanWhereInputArgument',
+				inputFields: [
 					{
 						name: 'eq',
-						type: { kind: 'SCALAR', name: 'BigInt', ofType: null, __proto__: null },
-						defaultValue: void 0
+						type: {
+							kind: 'SCALAR',
+							name: 'Boolean',
+							ofType: null
+						}
 					},
 					{
-						name: 'gt',
-						type: { kind: 'SCALAR', name: 'BigInt', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'gte',
-						type: { kind: 'SCALAR', name: 'BigInt', ofType: null, __proto__: null },
-						defaultValue: void 0
+						name: 'ne',
+						type: {
+							kind: 'SCALAR',
+							name: 'Boolean',
+							ofType: null
+						}
 					},
 					{
 						name: 'in',
@@ -80,35 +290,13 @@ export const schema = {
 							kind: 'LIST',
 							ofType: {
 								kind: 'NON_NULL',
-								ofType: { name: 'BigInt', kind: 'SCALAR', ofType: null, __proto__: null }
+								ofType: {
+									name: 'Boolean',
+									kind: 'SCALAR',
+									ofType: null
+								}
 							}
-						},
-						defaultValue: void 0
-					},
-					{
-						name: 'isNotNull',
-						type: { kind: 'SCALAR', name: 'Boolean', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'isNull',
-						type: { kind: 'SCALAR', name: 'Boolean', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'lt',
-						type: { kind: 'SCALAR', name: 'BigInt', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'lte',
-						type: { kind: 'SCALAR', name: 'BigInt', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'ne',
-						type: { kind: 'SCALAR', name: 'BigInt', ofType: null, __proto__: null },
-						defaultValue: void 0
+						}
 					},
 					{
 						name: 'notIn',
@@ -116,19 +304,30 @@ export const schema = {
 							kind: 'LIST',
 							ofType: {
 								kind: 'NON_NULL',
-								ofType: { name: 'BigInt', kind: 'SCALAR', ofType: null, __proto__: null }
+								ofType: {
+									name: 'Boolean',
+									kind: 'SCALAR',
+									ofType: null
+								}
 							}
-						},
-						defaultValue: void 0
-					}
-				]
-			},
-			{ kind: 'SCALAR', name: 'Boolean' },
-			{
-				kind: 'INPUT_OBJECT',
-				name: 'BooleanWhereInputArgument',
-				isOneOf: void 0,
-				inputFields: [
+						}
+					},
+					{
+						name: 'isNull',
+						type: {
+							kind: 'SCALAR',
+							name: 'Boolean',
+							ofType: null
+						}
+					},
+					{
+						name: 'isNotNull',
+						type: {
+							kind: 'SCALAR',
+							name: 'Boolean',
+							ofType: null
+						}
+					},
 					{
 						name: 'AND',
 						type: {
@@ -138,22 +337,10 @@ export const schema = {
 								ofType: {
 									name: 'BooleanWhereInputArgument',
 									kind: 'INPUT_OBJECT',
-									ofType: null,
-									__proto__: null
+									ofType: null
 								}
 							}
-						},
-						defaultValue: void 0
-					},
-					{
-						name: 'NOT',
-						type: {
-							kind: 'INPUT_OBJECT',
-							name: 'BooleanWhereInputArgument',
-							ofType: null,
-							__proto__: null
-						},
-						defaultValue: void 0
+						}
 					},
 					{
 						name: 'OR',
@@ -164,100 +351,55 @@ export const schema = {
 								ofType: {
 									name: 'BooleanWhereInputArgument',
 									kind: 'INPUT_OBJECT',
-									ofType: null,
-									__proto__: null
+									ofType: null
 								}
 							}
-						},
-						defaultValue: void 0
+						}
 					},
 					{
-						name: 'arrayContained',
+						name: 'NOT',
 						type: {
-							kind: 'LIST',
-							ofType: {
-								kind: 'NON_NULL',
-								ofType: { name: 'Boolean', kind: 'SCALAR', ofType: null, __proto__: null }
-							}
-						},
-						defaultValue: void 0
-					},
-					{
-						name: 'arrayContains',
-						type: {
-							kind: 'LIST',
-							ofType: {
-								kind: 'NON_NULL',
-								ofType: { name: 'Boolean', kind: 'SCALAR', ofType: null, __proto__: null }
-							}
-						},
-						defaultValue: void 0
-					},
-					{
-						name: 'arrayOverlaps',
-						type: {
-							kind: 'LIST',
-							ofType: {
-								kind: 'NON_NULL',
-								ofType: { name: 'Boolean', kind: 'SCALAR', ofType: null, __proto__: null }
-							}
-						},
-						defaultValue: void 0
-					},
-					{
-						name: 'eq',
-						type: { kind: 'SCALAR', name: 'Boolean', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'in',
-						type: {
-							kind: 'LIST',
-							ofType: {
-								kind: 'NON_NULL',
-								ofType: { name: 'Boolean', kind: 'SCALAR', ofType: null, __proto__: null }
-							}
-						},
-						defaultValue: void 0
-					},
-					{
-						name: 'isNotNull',
-						type: { kind: 'SCALAR', name: 'Boolean', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'isNull',
-						type: { kind: 'SCALAR', name: 'Boolean', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'ne',
-						type: { kind: 'SCALAR', name: 'Boolean', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'notIn',
-						type: {
-							kind: 'LIST',
-							ofType: {
-								kind: 'NON_NULL',
-								ofType: { name: 'Boolean', kind: 'SCALAR', ofType: null, __proto__: null }
-							}
-						},
-						defaultValue: void 0
+							kind: 'INPUT_OBJECT',
+							name: 'BooleanWhereInputArgument',
+							ofType: null
+						}
 					}
 				]
 			},
-			{ kind: 'SCALAR', name: 'Bytes' },
 			{
 				kind: 'OBJECT',
 				name: 'CandidateHit',
 				fields: [
 					{
-						name: 'date',
+						name: 'name',
 						type: {
 							kind: 'NON_NULL',
-							ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
+							ofType: {
+								name: 'String',
+								kind: 'SCALAR',
+								ofType: null
+							}
+						},
+						args: []
+					},
+					{
+						name: 'party',
+						type: {
+							kind: 'SCALAR',
+							name: 'String',
+							ofType: null
+						},
+						args: []
+					},
+					{
+						name: 'rs',
+						type: {
+							kind: 'NON_NULL',
+							ofType: {
+								name: 'String',
+								kind: 'SCALAR',
+								ofType: null
+							}
 						},
 						args: []
 					},
@@ -265,28 +407,23 @@ export const schema = {
 						name: 'electionType',
 						type: {
 							kind: 'NON_NULL',
-							ofType: { name: 'Int', kind: 'SCALAR', ofType: null, __proto__: null }
+							ofType: {
+								name: 'Int',
+								kind: 'SCALAR',
+								ofType: null
+							}
 						},
 						args: []
 					},
 					{
-						name: 'name',
+						name: 'date',
 						type: {
 							kind: 'NON_NULL',
-							ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
-						},
-						args: []
-					},
-					{
-						name: 'party',
-						type: { kind: 'SCALAR', name: 'String', ofType: null, __proto__: null },
-						args: []
-					},
-					{
-						name: 'rs',
-						type: {
-							kind: 'NON_NULL',
-							ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
+							ofType: {
+								name: 'String',
+								kind: 'SCALAR',
+								ofType: null
+							}
 						},
 						args: []
 					}
@@ -294,22 +431,22 @@ export const schema = {
 				interfaces: []
 			},
 			{
+				kind: 'SCALAR',
+				name: 'Int'
+			},
+			{
 				kind: 'OBJECT',
 				name: 'CandidateResult',
 				fields: [
 					{
-						name: 'elected',
-						type: {
-							kind: 'NON_NULL',
-							ofType: { name: 'Boolean', kind: 'SCALAR', ofType: null, __proto__: null }
-						},
-						args: []
-					},
-					{
 						name: 'name',
 						type: {
 							kind: 'NON_NULL',
-							ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
+							ofType: {
+								name: 'String',
+								kind: 'SCALAR',
+								ofType: null
+							}
 						},
 						args: []
 					},
@@ -317,20 +454,137 @@ export const schema = {
 						name: 'votes',
 						type: {
 							kind: 'NON_NULL',
-							ofType: { name: 'Float', kind: 'SCALAR', ofType: null, __proto__: null }
+							ofType: {
+								name: 'Float',
+								kind: 'SCALAR',
+								ofType: null
+							}
+						},
+						args: []
+					},
+					{
+						name: 'elected',
+						type: {
+							kind: 'NON_NULL',
+							ofType: {
+								name: 'Boolean',
+								kind: 'SCALAR',
+								ofType: null
+							}
 						},
 						args: []
 					}
 				],
 				interfaces: []
 			},
-			{ kind: 'SCALAR', name: 'Date' },
-			{ kind: 'SCALAR', name: 'DateTime' },
+			{
+				kind: 'SCALAR',
+				name: 'Float'
+			},
+			{
+				kind: 'SCALAR',
+				name: 'Date'
+			},
+			{
+				kind: 'SCALAR',
+				name: 'DateTime'
+			},
 			{
 				kind: 'INPUT_OBJECT',
 				name: 'DateTimeWhereInputArgument',
-				isOneOf: void 0,
 				inputFields: [
+					{
+						name: 'eq',
+						type: {
+							kind: 'SCALAR',
+							name: 'DateTime',
+							ofType: null
+						}
+					},
+					{
+						name: 'ne',
+						type: {
+							kind: 'SCALAR',
+							name: 'DateTime',
+							ofType: null
+						}
+					},
+					{
+						name: 'in',
+						type: {
+							kind: 'LIST',
+							ofType: {
+								kind: 'NON_NULL',
+								ofType: {
+									name: 'DateTime',
+									kind: 'SCALAR',
+									ofType: null
+								}
+							}
+						}
+					},
+					{
+						name: 'notIn',
+						type: {
+							kind: 'LIST',
+							ofType: {
+								kind: 'NON_NULL',
+								ofType: {
+									name: 'DateTime',
+									kind: 'SCALAR',
+									ofType: null
+								}
+							}
+						}
+					},
+					{
+						name: 'isNull',
+						type: {
+							kind: 'SCALAR',
+							name: 'Boolean',
+							ofType: null
+						}
+					},
+					{
+						name: 'isNotNull',
+						type: {
+							kind: 'SCALAR',
+							name: 'Boolean',
+							ofType: null
+						}
+					},
+					{
+						name: 'gt',
+						type: {
+							kind: 'SCALAR',
+							name: 'DateTime',
+							ofType: null
+						}
+					},
+					{
+						name: 'gte',
+						type: {
+							kind: 'SCALAR',
+							name: 'DateTime',
+							ofType: null
+						}
+					},
+					{
+						name: 'lt',
+						type: {
+							kind: 'SCALAR',
+							name: 'DateTime',
+							ofType: null
+						}
+					},
+					{
+						name: 'lte',
+						type: {
+							kind: 'SCALAR',
+							name: 'DateTime',
+							ofType: null
+						}
+					},
 					{
 						name: 'AND',
 						type: {
@@ -340,86 +594,54 @@ export const schema = {
 								ofType: {
 									name: 'DateTimeWhereInputArgument',
 									kind: 'INPUT_OBJECT',
-									ofType: null,
-									__proto__: null
+									ofType: null
 								}
 							}
-						},
-						defaultValue: void 0
+						}
+					},
+					{
+						name: 'OR',
+						type: {
+							kind: 'LIST',
+							ofType: {
+								kind: 'NON_NULL',
+								ofType: {
+									name: 'DateTimeWhereInputArgument',
+									kind: 'INPUT_OBJECT',
+									ofType: null
+								}
+							}
+						}
 					},
 					{
 						name: 'NOT',
 						type: {
 							kind: 'INPUT_OBJECT',
 							name: 'DateTimeWhereInputArgument',
-							ofType: null,
-							__proto__: null
-						},
-						defaultValue: void 0
-					},
-					{
-						name: 'OR',
-						type: {
-							kind: 'LIST',
-							ofType: {
-								kind: 'NON_NULL',
-								ofType: {
-									name: 'DateTimeWhereInputArgument',
-									kind: 'INPUT_OBJECT',
-									ofType: null,
-									__proto__: null
-								}
-							}
-						},
-						defaultValue: void 0
-					},
-					{
-						name: 'arrayContained',
-						type: {
-							kind: 'LIST',
-							ofType: {
-								kind: 'NON_NULL',
-								ofType: { name: 'DateTime', kind: 'SCALAR', ofType: null, __proto__: null }
-							}
-						},
-						defaultValue: void 0
-					},
-					{
-						name: 'arrayContains',
-						type: {
-							kind: 'LIST',
-							ofType: {
-								kind: 'NON_NULL',
-								ofType: { name: 'DateTime', kind: 'SCALAR', ofType: null, __proto__: null }
-							}
-						},
-						defaultValue: void 0
-					},
-					{
-						name: 'arrayOverlaps',
-						type: {
-							kind: 'LIST',
-							ofType: {
-								kind: 'NON_NULL',
-								ofType: { name: 'DateTime', kind: 'SCALAR', ofType: null, __proto__: null }
-							}
-						},
-						defaultValue: void 0
-					},
+							ofType: null
+						}
+					}
+				]
+			},
+			{
+				kind: 'INPUT_OBJECT',
+				name: 'DateWhereInputArgument',
+				inputFields: [
 					{
 						name: 'eq',
-						type: { kind: 'SCALAR', name: 'DateTime', ofType: null, __proto__: null },
-						defaultValue: void 0
+						type: {
+							kind: 'SCALAR',
+							name: 'Date',
+							ofType: null
+						}
 					},
 					{
-						name: 'gt',
-						type: { kind: 'SCALAR', name: 'DateTime', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'gte',
-						type: { kind: 'SCALAR', name: 'DateTime', ofType: null, __proto__: null },
-						defaultValue: void 0
+						name: 'ne',
+						type: {
+							kind: 'SCALAR',
+							name: 'Date',
+							ofType: null
+						}
 					},
 					{
 						name: 'in',
@@ -427,35 +649,13 @@ export const schema = {
 							kind: 'LIST',
 							ofType: {
 								kind: 'NON_NULL',
-								ofType: { name: 'DateTime', kind: 'SCALAR', ofType: null, __proto__: null }
+								ofType: {
+									name: 'Date',
+									kind: 'SCALAR',
+									ofType: null
+								}
 							}
-						},
-						defaultValue: void 0
-					},
-					{
-						name: 'isNotNull',
-						type: { kind: 'SCALAR', name: 'Boolean', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'isNull',
-						type: { kind: 'SCALAR', name: 'Boolean', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'lt',
-						type: { kind: 'SCALAR', name: 'DateTime', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'lte',
-						type: { kind: 'SCALAR', name: 'DateTime', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'ne',
-						type: { kind: 'SCALAR', name: 'DateTime', ofType: null, __proto__: null },
-						defaultValue: void 0
+						}
 					},
 					{
 						name: 'notIn',
@@ -463,18 +663,62 @@ export const schema = {
 							kind: 'LIST',
 							ofType: {
 								kind: 'NON_NULL',
-								ofType: { name: 'DateTime', kind: 'SCALAR', ofType: null, __proto__: null }
+								ofType: {
+									name: 'Date',
+									kind: 'SCALAR',
+									ofType: null
+								}
 							}
-						},
-						defaultValue: void 0
-					}
-				]
-			},
-			{
-				kind: 'INPUT_OBJECT',
-				name: 'DateWhereInputArgument',
-				isOneOf: void 0,
-				inputFields: [
+						}
+					},
+					{
+						name: 'isNull',
+						type: {
+							kind: 'SCALAR',
+							name: 'Boolean',
+							ofType: null
+						}
+					},
+					{
+						name: 'isNotNull',
+						type: {
+							kind: 'SCALAR',
+							name: 'Boolean',
+							ofType: null
+						}
+					},
+					{
+						name: 'gt',
+						type: {
+							kind: 'SCALAR',
+							name: 'Date',
+							ofType: null
+						}
+					},
+					{
+						name: 'gte',
+						type: {
+							kind: 'SCALAR',
+							name: 'Date',
+							ofType: null
+						}
+					},
+					{
+						name: 'lt',
+						type: {
+							kind: 'SCALAR',
+							name: 'Date',
+							ofType: null
+						}
+					},
+					{
+						name: 'lte',
+						type: {
+							kind: 'SCALAR',
+							name: 'Date',
+							ofType: null
+						}
+					},
 					{
 						name: 'AND',
 						type: {
@@ -484,22 +728,10 @@ export const schema = {
 								ofType: {
 									name: 'DateWhereInputArgument',
 									kind: 'INPUT_OBJECT',
-									ofType: null,
-									__proto__: null
+									ofType: null
 								}
 							}
-						},
-						defaultValue: void 0
-					},
-					{
-						name: 'NOT',
-						type: {
-							kind: 'INPUT_OBJECT',
-							name: 'DateWhereInputArgument',
-							ofType: null,
-							__proto__: null
-						},
-						defaultValue: void 0
+						}
 					},
 					{
 						name: 'OR',
@@ -510,65 +742,44 @@ export const schema = {
 								ofType: {
 									name: 'DateWhereInputArgument',
 									kind: 'INPUT_OBJECT',
-									ofType: null,
-									__proto__: null
+									ofType: null
 								}
 							}
-						},
-						defaultValue: void 0
+						}
 					},
 					{
-						name: 'arrayContained',
+						name: 'NOT',
 						type: {
-							kind: 'LIST',
-							ofType: {
-								kind: 'NON_NULL',
-								ofType: { name: 'Date', kind: 'SCALAR', ofType: null, __proto__: null }
-							}
-						},
-						defaultValue: void 0
-					},
-					{
-						name: 'arrayContains',
-						type: {
-							kind: 'LIST',
-							ofType: {
-								kind: 'NON_NULL',
-								ofType: { name: 'Date', kind: 'SCALAR', ofType: null, __proto__: null }
-							}
-						},
-						defaultValue: void 0
-					},
-					{
-						name: 'arrayOverlaps',
-						type: {
-							kind: 'LIST',
-							ofType: {
-								kind: 'NON_NULL',
-								ofType: { name: 'Date', kind: 'SCALAR', ofType: null, __proto__: null }
-							}
-						},
-						defaultValue: void 0
-					},
+							kind: 'INPUT_OBJECT',
+							name: 'DateWhereInputArgument',
+							ofType: null
+						}
+					}
+				]
+			},
+			{
+				kind: 'SCALAR',
+				name: 'Decimal'
+			},
+			{
+				kind: 'INPUT_OBJECT',
+				name: 'DecimalWhereInputArgument',
+				inputFields: [
 					{
 						name: 'eq',
-						type: { kind: 'SCALAR', name: 'Date', ofType: null, __proto__: null },
-						defaultValue: void 0
+						type: {
+							kind: 'SCALAR',
+							name: 'Decimal',
+							ofType: null
+						}
 					},
 					{
-						name: 'gt',
-						type: { kind: 'SCALAR', name: 'Date', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'gte',
-						type: { kind: 'SCALAR', name: 'Date', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'ilike',
-						type: { kind: 'SCALAR', name: 'String', ofType: null, __proto__: null },
-						defaultValue: void 0
+						name: 'ne',
+						type: {
+							kind: 'SCALAR',
+							name: 'Decimal',
+							ofType: null
+						}
 					},
 					{
 						name: 'in',
@@ -576,45 +787,13 @@ export const schema = {
 							kind: 'LIST',
 							ofType: {
 								kind: 'NON_NULL',
-								ofType: { name: 'Date', kind: 'SCALAR', ofType: null, __proto__: null }
+								ofType: {
+									name: 'Decimal',
+									kind: 'SCALAR',
+									ofType: null
+								}
 							}
-						},
-						defaultValue: void 0
-					},
-					{
-						name: 'isNotNull',
-						type: { kind: 'SCALAR', name: 'Boolean', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'isNull',
-						type: { kind: 'SCALAR', name: 'Boolean', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'like',
-						type: { kind: 'SCALAR', name: 'String', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'lt',
-						type: { kind: 'SCALAR', name: 'Date', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'lte',
-						type: { kind: 'SCALAR', name: 'Date', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'ne',
-						type: { kind: 'SCALAR', name: 'Date', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'notIlike',
-						type: { kind: 'SCALAR', name: 'String', ofType: null, __proto__: null },
-						defaultValue: void 0
+						}
 					},
 					{
 						name: 'notIn',
@@ -622,15 +801,97 @@ export const schema = {
 							kind: 'LIST',
 							ofType: {
 								kind: 'NON_NULL',
-								ofType: { name: 'Date', kind: 'SCALAR', ofType: null, __proto__: null }
+								ofType: {
+									name: 'Decimal',
+									kind: 'SCALAR',
+									ofType: null
+								}
 							}
-						},
-						defaultValue: void 0
+						}
 					},
 					{
-						name: 'notLike',
-						type: { kind: 'SCALAR', name: 'String', ofType: null, __proto__: null },
-						defaultValue: void 0
+						name: 'isNull',
+						type: {
+							kind: 'SCALAR',
+							name: 'Boolean',
+							ofType: null
+						}
+					},
+					{
+						name: 'isNotNull',
+						type: {
+							kind: 'SCALAR',
+							name: 'Boolean',
+							ofType: null
+						}
+					},
+					{
+						name: 'gt',
+						type: {
+							kind: 'SCALAR',
+							name: 'Decimal',
+							ofType: null
+						}
+					},
+					{
+						name: 'gte',
+						type: {
+							kind: 'SCALAR',
+							name: 'Decimal',
+							ofType: null
+						}
+					},
+					{
+						name: 'lt',
+						type: {
+							kind: 'SCALAR',
+							name: 'Decimal',
+							ofType: null
+						}
+					},
+					{
+						name: 'lte',
+						type: {
+							kind: 'SCALAR',
+							name: 'Decimal',
+							ofType: null
+						}
+					},
+					{
+						name: 'AND',
+						type: {
+							kind: 'LIST',
+							ofType: {
+								kind: 'NON_NULL',
+								ofType: {
+									name: 'DecimalWhereInputArgument',
+									kind: 'INPUT_OBJECT',
+									ofType: null
+								}
+							}
+						}
+					},
+					{
+						name: 'OR',
+						type: {
+							kind: 'LIST',
+							ofType: {
+								kind: 'NON_NULL',
+								ofType: {
+									name: 'DecimalWhereInputArgument',
+									kind: 'INPUT_OBJECT',
+									ofType: null
+								}
+							}
+						}
+					},
+					{
+						name: 'NOT',
+						type: {
+							kind: 'INPUT_OBJECT',
+							name: 'DecimalWhereInputArgument',
+							ofType: null
+						}
 					}
 				]
 			},
@@ -639,13 +900,21 @@ export const schema = {
 				name: 'ElectionDate',
 				fields: [
 					{
-						name: 'date',
-						type: { kind: 'SCALAR', name: 'String', ofType: null, __proto__: null },
+						name: 'electionType',
+						type: {
+							kind: 'SCALAR',
+							name: 'Int',
+							ofType: null
+						},
 						args: []
 					},
 					{
-						name: 'electionType',
-						type: { kind: 'SCALAR', name: 'Int', ofType: null, __proto__: null },
+						name: 'date',
+						type: {
+							kind: 'SCALAR',
+							name: 'String',
+							ofType: null
+						},
 						args: []
 					}
 				],
@@ -656,15 +925,23 @@ export const schema = {
 				name: 'ElectionTypeOption',
 				fields: [
 					{
-						name: 'electionDescription',
-						type: { kind: 'SCALAR', name: 'String', ofType: null, __proto__: null },
-						args: []
-					},
-					{
 						name: 'electionType',
 						type: {
 							kind: 'NON_NULL',
-							ofType: { name: 'Int', kind: 'SCALAR', ofType: null, __proto__: null }
+							ofType: {
+								name: 'Int',
+								kind: 'SCALAR',
+								ofType: null
+							}
+						},
+						args: []
+					},
+					{
+						name: 'electionDescription',
+						type: {
+							kind: 'SCALAR',
+							name: 'String',
+							ofType: null
 						},
 						args: []
 					}
@@ -683,7 +960,11 @@ export const schema = {
 								kind: 'LIST',
 								ofType: {
 									kind: 'NON_NULL',
-									ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
+									ofType: {
+										name: 'String',
+										kind: 'SCALAR',
+										ofType: null
+									}
 								}
 							}
 						},
@@ -692,12 +973,106 @@ export const schema = {
 				],
 				interfaces: []
 			},
-			{ kind: 'SCALAR', name: 'Float' },
+			{
+				kind: 'SCALAR',
+				name: 'EmailAddress'
+			},
 			{
 				kind: 'INPUT_OBJECT',
 				name: 'FloatWhereInputArgument',
-				isOneOf: void 0,
 				inputFields: [
+					{
+						name: 'eq',
+						type: {
+							kind: 'SCALAR',
+							name: 'Float',
+							ofType: null
+						}
+					},
+					{
+						name: 'ne',
+						type: {
+							kind: 'SCALAR',
+							name: 'Float',
+							ofType: null
+						}
+					},
+					{
+						name: 'in',
+						type: {
+							kind: 'LIST',
+							ofType: {
+								kind: 'NON_NULL',
+								ofType: {
+									name: 'Float',
+									kind: 'SCALAR',
+									ofType: null
+								}
+							}
+						}
+					},
+					{
+						name: 'notIn',
+						type: {
+							kind: 'LIST',
+							ofType: {
+								kind: 'NON_NULL',
+								ofType: {
+									name: 'Float',
+									kind: 'SCALAR',
+									ofType: null
+								}
+							}
+						}
+					},
+					{
+						name: 'isNull',
+						type: {
+							kind: 'SCALAR',
+							name: 'Boolean',
+							ofType: null
+						}
+					},
+					{
+						name: 'isNotNull',
+						type: {
+							kind: 'SCALAR',
+							name: 'Boolean',
+							ofType: null
+						}
+					},
+					{
+						name: 'gt',
+						type: {
+							kind: 'SCALAR',
+							name: 'Float',
+							ofType: null
+						}
+					},
+					{
+						name: 'gte',
+						type: {
+							kind: 'SCALAR',
+							name: 'Float',
+							ofType: null
+						}
+					},
+					{
+						name: 'lt',
+						type: {
+							kind: 'SCALAR',
+							name: 'Float',
+							ofType: null
+						}
+					},
+					{
+						name: 'lte',
+						type: {
+							kind: 'SCALAR',
+							name: 'Float',
+							ofType: null
+						}
+					},
 					{
 						name: 'AND',
 						type: {
@@ -707,327 +1082,131 @@ export const schema = {
 								ofType: {
 									name: 'FloatWhereInputArgument',
 									kind: 'INPUT_OBJECT',
-									ofType: null,
-									__proto__: null
+									ofType: null
 								}
 							}
-						},
-						defaultValue: void 0
+						}
+					},
+					{
+						name: 'OR',
+						type: {
+							kind: 'LIST',
+							ofType: {
+								kind: 'NON_NULL',
+								ofType: {
+									name: 'FloatWhereInputArgument',
+									kind: 'INPUT_OBJECT',
+									ofType: null
+								}
+							}
+						}
 					},
 					{
 						name: 'NOT',
 						type: {
 							kind: 'INPUT_OBJECT',
 							name: 'FloatWhereInputArgument',
-							ofType: null,
-							__proto__: null
-						},
-						defaultValue: void 0
-					},
-					{
-						name: 'OR',
-						type: {
-							kind: 'LIST',
-							ofType: {
-								kind: 'NON_NULL',
-								ofType: {
-									name: 'FloatWhereInputArgument',
-									kind: 'INPUT_OBJECT',
-									ofType: null,
-									__proto__: null
-								}
-							}
-						},
-						defaultValue: void 0
-					},
-					{
-						name: 'arrayContained',
-						type: {
-							kind: 'LIST',
-							ofType: {
-								kind: 'NON_NULL',
-								ofType: { name: 'Float', kind: 'SCALAR', ofType: null, __proto__: null }
-							}
-						},
-						defaultValue: void 0
-					},
-					{
-						name: 'arrayContains',
-						type: {
-							kind: 'LIST',
-							ofType: {
-								kind: 'NON_NULL',
-								ofType: { name: 'Float', kind: 'SCALAR', ofType: null, __proto__: null }
-							}
-						},
-						defaultValue: void 0
-					},
-					{
-						name: 'arrayOverlaps',
-						type: {
-							kind: 'LIST',
-							ofType: {
-								kind: 'NON_NULL',
-								ofType: { name: 'Float', kind: 'SCALAR', ofType: null, __proto__: null }
-							}
-						},
-						defaultValue: void 0
-					},
-					{
-						name: 'eq',
-						type: { kind: 'SCALAR', name: 'Float', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'gt',
-						type: { kind: 'SCALAR', name: 'Float', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'gte',
-						type: { kind: 'SCALAR', name: 'Float', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'ilike',
-						type: { kind: 'SCALAR', name: 'String', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'in',
-						type: {
-							kind: 'LIST',
-							ofType: {
-								kind: 'NON_NULL',
-								ofType: { name: 'Float', kind: 'SCALAR', ofType: null, __proto__: null }
-							}
-						},
-						defaultValue: void 0
-					},
-					{
-						name: 'isNotNull',
-						type: { kind: 'SCALAR', name: 'Boolean', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'isNull',
-						type: { kind: 'SCALAR', name: 'Boolean', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'like',
-						type: { kind: 'SCALAR', name: 'String', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'lt',
-						type: { kind: 'SCALAR', name: 'Float', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'lte',
-						type: { kind: 'SCALAR', name: 'Float', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'ne',
-						type: { kind: 'SCALAR', name: 'Float', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'notIlike',
-						type: { kind: 'SCALAR', name: 'String', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'notIn',
-						type: {
-							kind: 'LIST',
-							ofType: {
-								kind: 'NON_NULL',
-								ofType: { name: 'Float', kind: 'SCALAR', ofType: null, __proto__: null }
-							}
-						},
-						defaultValue: void 0
-					},
-					{
-						name: 'notLike',
-						type: { kind: 'SCALAR', name: 'String', ofType: null, __proto__: null },
-						defaultValue: void 0
+							ofType: null
+						}
 					}
 				]
 			},
-			{ kind: 'SCALAR', name: 'ID' },
-			{
-				kind: 'INPUT_OBJECT',
-				name: 'IDWhereInputArgument',
-				isOneOf: void 0,
-				inputFields: [
-					{
-						name: 'AND',
-						type: {
-							kind: 'LIST',
-							ofType: {
-								kind: 'NON_NULL',
-								ofType: {
-									name: 'IDWhereInputArgument',
-									kind: 'INPUT_OBJECT',
-									ofType: null,
-									__proto__: null
-								}
-							}
-						},
-						defaultValue: void 0
-					},
-					{
-						name: 'NOT',
-						type: {
-							kind: 'INPUT_OBJECT',
-							name: 'IDWhereInputArgument',
-							ofType: null,
-							__proto__: null
-						},
-						defaultValue: void 0
-					},
-					{
-						name: 'OR',
-						type: {
-							kind: 'LIST',
-							ofType: {
-								kind: 'NON_NULL',
-								ofType: {
-									name: 'IDWhereInputArgument',
-									kind: 'INPUT_OBJECT',
-									ofType: null,
-									__proto__: null
-								}
-							}
-						},
-						defaultValue: void 0
-					},
-					{
-						name: 'arrayContained',
-						type: {
-							kind: 'LIST',
-							ofType: {
-								kind: 'NON_NULL',
-								ofType: { name: 'ID', kind: 'SCALAR', ofType: null, __proto__: null }
-							}
-						},
-						defaultValue: void 0
-					},
-					{
-						name: 'arrayContains',
-						type: {
-							kind: 'LIST',
-							ofType: {
-								kind: 'NON_NULL',
-								ofType: { name: 'ID', kind: 'SCALAR', ofType: null, __proto__: null }
-							}
-						},
-						defaultValue: void 0
-					},
-					{
-						name: 'arrayOverlaps',
-						type: {
-							kind: 'LIST',
-							ofType: {
-								kind: 'NON_NULL',
-								ofType: { name: 'ID', kind: 'SCALAR', ofType: null, __proto__: null }
-							}
-						},
-						defaultValue: void 0
-					},
-					{
-						name: 'eq',
-						type: { kind: 'SCALAR', name: 'ID', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'gt',
-						type: { kind: 'SCALAR', name: 'ID', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'gte',
-						type: { kind: 'SCALAR', name: 'ID', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'ilike',
-						type: { kind: 'SCALAR', name: 'String', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'in',
-						type: {
-							kind: 'LIST',
-							ofType: {
-								kind: 'NON_NULL',
-								ofType: { name: 'ID', kind: 'SCALAR', ofType: null, __proto__: null }
-							}
-						},
-						defaultValue: void 0
-					},
-					{
-						name: 'isNotNull',
-						type: { kind: 'SCALAR', name: 'Boolean', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'isNull',
-						type: { kind: 'SCALAR', name: 'Boolean', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'like',
-						type: { kind: 'SCALAR', name: 'String', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'lt',
-						type: { kind: 'SCALAR', name: 'ID', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'lte',
-						type: { kind: 'SCALAR', name: 'ID', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'ne',
-						type: { kind: 'SCALAR', name: 'ID', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'notIlike',
-						type: { kind: 'SCALAR', name: 'String', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'notIn',
-						type: {
-							kind: 'LIST',
-							ofType: {
-								kind: 'NON_NULL',
-								ofType: { name: 'ID', kind: 'SCALAR', ofType: null, __proto__: null }
-							}
-						},
-						defaultValue: void 0
-					},
-					{
-						name: 'notLike',
-						type: { kind: 'SCALAR', name: 'String', ofType: null, __proto__: null },
-						defaultValue: void 0
-					}
-				]
-			},
-			{ kind: 'SCALAR', name: 'Int' },
 			{
 				kind: 'INPUT_OBJECT',
 				name: 'IntWhereInputArgument',
-				isOneOf: void 0,
 				inputFields: [
+					{
+						name: 'eq',
+						type: {
+							kind: 'SCALAR',
+							name: 'Int',
+							ofType: null
+						}
+					},
+					{
+						name: 'ne',
+						type: {
+							kind: 'SCALAR',
+							name: 'Int',
+							ofType: null
+						}
+					},
+					{
+						name: 'in',
+						type: {
+							kind: 'LIST',
+							ofType: {
+								kind: 'NON_NULL',
+								ofType: {
+									name: 'Int',
+									kind: 'SCALAR',
+									ofType: null
+								}
+							}
+						}
+					},
+					{
+						name: 'notIn',
+						type: {
+							kind: 'LIST',
+							ofType: {
+								kind: 'NON_NULL',
+								ofType: {
+									name: 'Int',
+									kind: 'SCALAR',
+									ofType: null
+								}
+							}
+						}
+					},
+					{
+						name: 'isNull',
+						type: {
+							kind: 'SCALAR',
+							name: 'Boolean',
+							ofType: null
+						}
+					},
+					{
+						name: 'isNotNull',
+						type: {
+							kind: 'SCALAR',
+							name: 'Boolean',
+							ofType: null
+						}
+					},
+					{
+						name: 'gt',
+						type: {
+							kind: 'SCALAR',
+							name: 'Int',
+							ofType: null
+						}
+					},
+					{
+						name: 'gte',
+						type: {
+							kind: 'SCALAR',
+							name: 'Int',
+							ofType: null
+						}
+					},
+					{
+						name: 'lt',
+						type: {
+							kind: 'SCALAR',
+							name: 'Int',
+							ofType: null
+						}
+					},
+					{
+						name: 'lte',
+						type: {
+							kind: 'SCALAR',
+							name: 'Int',
+							ofType: null
+						}
+					},
 					{
 						name: 'AND',
 						type: {
@@ -1037,91 +1216,58 @@ export const schema = {
 								ofType: {
 									name: 'IntWhereInputArgument',
 									kind: 'INPUT_OBJECT',
-									ofType: null,
-									__proto__: null
+									ofType: null
 								}
 							}
-						},
-						defaultValue: void 0
+						}
+					},
+					{
+						name: 'OR',
+						type: {
+							kind: 'LIST',
+							ofType: {
+								kind: 'NON_NULL',
+								ofType: {
+									name: 'IntWhereInputArgument',
+									kind: 'INPUT_OBJECT',
+									ofType: null
+								}
+							}
+						}
 					},
 					{
 						name: 'NOT',
 						type: {
 							kind: 'INPUT_OBJECT',
 							name: 'IntWhereInputArgument',
-							ofType: null,
-							__proto__: null
-						},
-						defaultValue: void 0
-					},
-					{
-						name: 'OR',
-						type: {
-							kind: 'LIST',
-							ofType: {
-								kind: 'NON_NULL',
-								ofType: {
-									name: 'IntWhereInputArgument',
-									kind: 'INPUT_OBJECT',
-									ofType: null,
-									__proto__: null
-								}
-							}
-						},
-						defaultValue: void 0
-					},
-					{
-						name: 'arrayContained',
-						type: {
-							kind: 'LIST',
-							ofType: {
-								kind: 'NON_NULL',
-								ofType: { name: 'Int', kind: 'SCALAR', ofType: null, __proto__: null }
-							}
-						},
-						defaultValue: void 0
-					},
-					{
-						name: 'arrayContains',
-						type: {
-							kind: 'LIST',
-							ofType: {
-								kind: 'NON_NULL',
-								ofType: { name: 'Int', kind: 'SCALAR', ofType: null, __proto__: null }
-							}
-						},
-						defaultValue: void 0
-					},
-					{
-						name: 'arrayOverlaps',
-						type: {
-							kind: 'LIST',
-							ofType: {
-								kind: 'NON_NULL',
-								ofType: { name: 'Int', kind: 'SCALAR', ofType: null, __proto__: null }
-							}
-						},
-						defaultValue: void 0
-					},
+							ofType: null
+						}
+					}
+				]
+			},
+			{
+				kind: 'SCALAR',
+				name: 'JSON'
+			},
+			{
+				kind: 'INPUT_OBJECT',
+				name: 'JSONWhereInputArgument',
+				inputFields: [
 					{
 						name: 'eq',
-						type: { kind: 'SCALAR', name: 'Int', ofType: null, __proto__: null },
-						defaultValue: void 0
+						type: {
+							kind: 'SCALAR',
+							name: 'JSON',
+							ofType: null
+						}
 					},
 					{
-						name: 'gt',
-						type: { kind: 'SCALAR', name: 'Int', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'gte',
-						type: { kind: 'SCALAR', name: 'Int', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'ilike',
-						type: { kind: 'SCALAR', name: 'String', ofType: null, __proto__: null },
-						defaultValue: void 0
+						name: 'ne',
+						type: {
+							kind: 'SCALAR',
+							name: 'JSON',
+							ofType: null
+						}
 					},
 					{
 						name: 'in',
@@ -1129,45 +1275,13 @@ export const schema = {
 							kind: 'LIST',
 							ofType: {
 								kind: 'NON_NULL',
-								ofType: { name: 'Int', kind: 'SCALAR', ofType: null, __proto__: null }
+								ofType: {
+									name: 'JSON',
+									kind: 'SCALAR',
+									ofType: null
+								}
 							}
-						},
-						defaultValue: void 0
-					},
-					{
-						name: 'isNotNull',
-						type: { kind: 'SCALAR', name: 'Boolean', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'isNull',
-						type: { kind: 'SCALAR', name: 'Boolean', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'like',
-						type: { kind: 'SCALAR', name: 'String', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'lt',
-						type: { kind: 'SCALAR', name: 'Int', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'lte',
-						type: { kind: 'SCALAR', name: 'Int', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'ne',
-						type: { kind: 'SCALAR', name: 'Int', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'notIlike',
-						type: { kind: 'SCALAR', name: 'String', ofType: null, __proto__: null },
-						defaultValue: void 0
+						}
 					},
 					{
 						name: 'notIn',
@@ -1175,24 +1289,30 @@ export const schema = {
 							kind: 'LIST',
 							ofType: {
 								kind: 'NON_NULL',
-								ofType: { name: 'Int', kind: 'SCALAR', ofType: null, __proto__: null }
+								ofType: {
+									name: 'JSON',
+									kind: 'SCALAR',
+									ofType: null
+								}
 							}
-						},
-						defaultValue: void 0
+						}
 					},
 					{
-						name: 'notLike',
-						type: { kind: 'SCALAR', name: 'String', ofType: null, __proto__: null },
-						defaultValue: void 0
-					}
-				]
-			},
-			{ kind: 'SCALAR', name: 'JSON' },
-			{
-				kind: 'INPUT_OBJECT',
-				name: 'JSONWhereInputArgument',
-				isOneOf: void 0,
-				inputFields: [
+						name: 'isNull',
+						type: {
+							kind: 'SCALAR',
+							name: 'Boolean',
+							ofType: null
+						}
+					},
+					{
+						name: 'isNotNull',
+						type: {
+							kind: 'SCALAR',
+							name: 'Boolean',
+							ofType: null
+						}
+					},
 					{
 						name: 'AND',
 						type: {
@@ -1202,22 +1322,10 @@ export const schema = {
 								ofType: {
 									name: 'JSONWhereInputArgument',
 									kind: 'INPUT_OBJECT',
-									ofType: null,
-									__proto__: null
+									ofType: null
 								}
 							}
-						},
-						defaultValue: void 0
-					},
-					{
-						name: 'NOT',
-						type: {
-							kind: 'INPUT_OBJECT',
-							name: 'JSONWhereInputArgument',
-							ofType: null,
-							__proto__: null
-						},
-						defaultValue: void 0
+						}
 					},
 					{
 						name: 'OR',
@@ -1228,87 +1336,18 @@ export const schema = {
 								ofType: {
 									name: 'JSONWhereInputArgument',
 									kind: 'INPUT_OBJECT',
-									ofType: null,
-									__proto__: null
+									ofType: null
 								}
 							}
-						},
-						defaultValue: void 0
+						}
 					},
 					{
-						name: 'arrayContained',
+						name: 'NOT',
 						type: {
-							kind: 'LIST',
-							ofType: {
-								kind: 'NON_NULL',
-								ofType: { name: 'JSON', kind: 'SCALAR', ofType: null, __proto__: null }
-							}
-						},
-						defaultValue: void 0
-					},
-					{
-						name: 'arrayContains',
-						type: {
-							kind: 'LIST',
-							ofType: {
-								kind: 'NON_NULL',
-								ofType: { name: 'JSON', kind: 'SCALAR', ofType: null, __proto__: null }
-							}
-						},
-						defaultValue: void 0
-					},
-					{
-						name: 'arrayOverlaps',
-						type: {
-							kind: 'LIST',
-							ofType: {
-								kind: 'NON_NULL',
-								ofType: { name: 'JSON', kind: 'SCALAR', ofType: null, __proto__: null }
-							}
-						},
-						defaultValue: void 0
-					},
-					{
-						name: 'eq',
-						type: { kind: 'SCALAR', name: 'JSON', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'in',
-						type: {
-							kind: 'LIST',
-							ofType: {
-								kind: 'NON_NULL',
-								ofType: { name: 'JSON', kind: 'SCALAR', ofType: null, __proto__: null }
-							}
-						},
-						defaultValue: void 0
-					},
-					{
-						name: 'isNotNull',
-						type: { kind: 'SCALAR', name: 'Boolean', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'isNull',
-						type: { kind: 'SCALAR', name: 'Boolean', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'ne',
-						type: { kind: 'SCALAR', name: 'JSON', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'notIn',
-						type: {
-							kind: 'LIST',
-							ofType: {
-								kind: 'NON_NULL',
-								ofType: { name: 'JSON', kind: 'SCALAR', ofType: null, __proto__: null }
-							}
-						},
-						defaultValue: void 0
+							kind: 'INPUT_OBJECT',
+							name: 'JSONWhereInputArgument',
+							ofType: null
+						}
 					}
 				]
 			},
@@ -1317,8 +1356,51 @@ export const schema = {
 				name: 'Legend',
 				fields: [
 					{
+						name: 'type',
+						type: {
+							kind: 'NON_NULL',
+							ofType: {
+								name: 'String',
+								kind: 'SCALAR',
+								ofType: null
+							}
+						},
+						args: []
+					},
+					{
+						name: 'min',
+						type: {
+							kind: 'SCALAR',
+							name: 'Float',
+							ofType: null
+						},
+						args: []
+					},
+					{
+						name: 'max',
+						type: {
+							kind: 'SCALAR',
+							name: 'Float',
+							ofType: null
+						},
+						args: []
+					},
+					{
+						name: 'partyName',
+						type: {
+							kind: 'SCALAR',
+							name: 'String',
+							ofType: null
+						},
+						args: []
+					},
+					{
 						name: 'color',
-						type: { kind: 'SCALAR', name: 'String', ofType: null, __proto__: null },
+						type: {
+							kind: 'SCALAR',
+							name: 'String',
+							ofType: null
+						},
 						args: []
 					},
 					{
@@ -1327,31 +1409,12 @@ export const schema = {
 							kind: 'LIST',
 							ofType: {
 								kind: 'NON_NULL',
-								ofType: { name: 'LegendEntry', kind: 'OBJECT', ofType: null, __proto__: null }
+								ofType: {
+									name: 'LegendEntry',
+									kind: 'OBJECT',
+									ofType: null
+								}
 							}
-						},
-						args: []
-					},
-					{
-						name: 'max',
-						type: { kind: 'SCALAR', name: 'Float', ofType: null, __proto__: null },
-						args: []
-					},
-					{
-						name: 'min',
-						type: { kind: 'SCALAR', name: 'Float', ofType: null, __proto__: null },
-						args: []
-					},
-					{
-						name: 'partyName',
-						type: { kind: 'SCALAR', name: 'String', ofType: null, __proto__: null },
-						args: []
-					},
-					{
-						name: 'type',
-						type: {
-							kind: 'NON_NULL',
-							ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
 						},
 						args: []
 					}
@@ -1363,18 +1426,26 @@ export const schema = {
 				name: 'LegendEntry',
 				fields: [
 					{
-						name: 'color',
+						name: 'name',
 						type: {
 							kind: 'NON_NULL',
-							ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
+							ofType: {
+								name: 'String',
+								kind: 'SCALAR',
+								ofType: null
+							}
 						},
 						args: []
 					},
 					{
-						name: 'name',
+						name: 'color',
 						type: {
 							kind: 'NON_NULL',
-							ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
+							ofType: {
+								name: 'String',
+								kind: 'SCALAR',
+								ofType: null
+							}
 						},
 						args: []
 					}
@@ -1387,27 +1458,43 @@ export const schema = {
 				fields: [
 					{
 						name: 'name',
-						type: { kind: 'SCALAR', name: 'String', ofType: null, __proto__: null },
+						type: {
+							kind: 'SCALAR',
+							name: 'String',
+							ofType: null
+						},
 						args: []
 					},
 					{
 						name: 'party',
 						type: {
 							kind: 'NON_NULL',
-							ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
+							ofType: {
+								name: 'String',
+								kind: 'SCALAR',
+								ofType: null
+							}
 						},
 						args: []
 					},
 					{
 						name: 'percent',
-						type: { kind: 'SCALAR', name: 'Float', ofType: null, __proto__: null },
+						type: {
+							kind: 'SCALAR',
+							name: 'Float',
+							ofType: null
+						},
 						args: []
 					},
 					{
 						name: 'seat',
 						type: {
 							kind: 'NON_NULL',
-							ofType: { name: 'Boolean', kind: 'SCALAR', ofType: null, __proto__: null }
+							ofType: {
+								name: 'Boolean',
+								kind: 'SCALAR',
+								ofType: null
+							}
 						},
 						args: []
 					}
@@ -1419,15 +1506,14 @@ export const schema = {
 				name: 'MandateList',
 				fields: [
 					{
-						name: 'listPlace',
-						type: { kind: 'SCALAR', name: 'Int', ofType: null, __proto__: null },
-						args: []
-					},
-					{
 						name: 'name',
 						type: {
 							kind: 'NON_NULL',
-							ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
+							ofType: {
+								name: 'String',
+								kind: 'SCALAR',
+								ofType: null
+							}
 						},
 						args: []
 					},
@@ -1435,7 +1521,20 @@ export const schema = {
 						name: 'party',
 						type: {
 							kind: 'NON_NULL',
-							ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
+							ofType: {
+								name: 'String',
+								kind: 'SCALAR',
+								ofType: null
+							}
+						},
+						args: []
+					},
+					{
+						name: 'listPlace',
+						type: {
+							kind: 'SCALAR',
+							name: 'Int',
+							ofType: null
 						},
 						args: []
 					}
@@ -1454,7 +1553,11 @@ export const schema = {
 								kind: 'LIST',
 								ofType: {
 									kind: 'NON_NULL',
-									ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
+									ofType: {
+										name: 'String',
+										kind: 'SCALAR',
+										ofType: null
+									}
 								}
 							}
 						},
@@ -1464,7 +1567,11 @@ export const schema = {
 						name: 'selectedMode',
 						type: {
 							kind: 'NON_NULL',
-							ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
+							ofType: {
+								name: 'String',
+								kind: 'SCALAR',
+								ofType: null
+							}
 						},
 						args: []
 					}
@@ -1477,14 +1584,22 @@ export const schema = {
 				fields: [
 					{
 						name: 'nameShort',
-						type: { kind: 'SCALAR', name: 'String', ofType: null, __proto__: null },
+						type: {
+							kind: 'SCALAR',
+							name: 'String',
+							ofType: null
+						},
 						args: []
 					},
 					{
 						name: 'partyFamilyId',
 						type: {
 							kind: 'NON_NULL',
-							ofType: { name: 'Int', kind: 'SCALAR', ofType: null, __proto__: null }
+							ofType: {
+								name: 'Int',
+								kind: 'SCALAR',
+								ofType: null
+							}
 						},
 						args: []
 					}
@@ -1492,70 +1607,17 @@ export const schema = {
 				interfaces: []
 			},
 			{
+				kind: 'SCALAR',
+				name: 'PersonName'
+			},
+			{
+				kind: 'SCALAR',
+				name: 'PhoneNumber'
+			},
+			{
 				kind: 'OBJECT',
 				name: 'Query',
 				fields: [
-					{
-						name: 'allElectionDates',
-						type: {
-							kind: 'NON_NULL',
-							ofType: {
-								kind: 'LIST',
-								ofType: {
-									kind: 'NON_NULL',
-									ofType: { name: 'ElectionDate', kind: 'OBJECT', ofType: null, __proto__: null }
-								}
-							}
-						},
-						args: []
-					},
-					{
-						name: 'candidateResults',
-						type: {
-							kind: 'NON_NULL',
-							ofType: {
-								kind: 'LIST',
-								ofType: {
-									kind: 'NON_NULL',
-									ofType: { name: 'CandidateResult', kind: 'OBJECT', ofType: null, __proto__: null }
-								}
-							}
-						},
-						args: [
-							{
-								name: 'date',
-								type: {
-									kind: 'NON_NULL',
-									ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
-								}
-							},
-							{
-								name: 'electionType',
-								type: {
-									kind: 'NON_NULL',
-									ofType: { name: 'Int', kind: 'SCALAR', ofType: null, __proto__: null }
-								}
-							},
-							{
-								name: 'party',
-								type: {
-									kind: 'NON_NULL',
-									ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
-								}
-							},
-							{
-								name: 'rs',
-								type: {
-									kind: 'NON_NULL',
-									ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
-								}
-							},
-							{
-								name: 'station',
-								type: { kind: 'SCALAR', name: 'String', ofType: null, __proto__: null }
-							}
-						]
-					},
 					{
 						name: 'electionTypes',
 						type: {
@@ -1567,8 +1629,7 @@ export const schema = {
 									ofType: {
 										name: 'ElectionTypeOption',
 										kind: 'OBJECT',
-										ofType: null,
-										__proto__: null
+										ofType: null
 									}
 								}
 							}
@@ -1576,40 +1637,43 @@ export const schema = {
 						args: []
 					},
 					{
-						name: 'eligibleGemeinden',
+						name: 'allElectionDates',
 						type: {
 							kind: 'NON_NULL',
-							ofType: { name: 'EligibleGemeinden', kind: 'OBJECT', ofType: null, __proto__: null }
-						},
-						args: [
-							{
-								name: 'date',
-								type: {
+							ofType: {
+								kind: 'LIST',
+								ofType: {
 									kind: 'NON_NULL',
-									ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
-								}
-							},
-							{
-								name: 'electionType',
-								type: {
-									kind: 'NON_NULL',
-									ofType: { name: 'Int', kind: 'SCALAR', ofType: null, __proto__: null }
+									ofType: {
+										name: 'ElectionDate',
+										kind: 'OBJECT',
+										ofType: null
+									}
 								}
 							}
-						]
+						},
+						args: []
 					},
 					{
 						name: 'mapModes',
 						type: {
 							kind: 'NON_NULL',
-							ofType: { name: 'MapModes', kind: 'OBJECT', ofType: null, __proto__: null }
+							ofType: {
+								name: 'MapModes',
+								kind: 'OBJECT',
+								ofType: null
+							}
 						},
 						args: [
 							{
 								name: 'electionType',
 								type: {
 									kind: 'NON_NULL',
-									ofType: { name: 'Int', kind: 'SCALAR', ofType: null, __proto__: null }
+									ofType: {
+										name: 'Int',
+										kind: 'SCALAR',
+										ofType: null
+									}
 								}
 							}
 						]
@@ -1622,150 +1686,35 @@ export const schema = {
 								kind: 'LIST',
 								ofType: {
 									kind: 'NON_NULL',
-									ofType: { name: 'PartyOption', kind: 'OBJECT', ofType: null, __proto__: null }
-								}
-							}
-						},
-						args: [
-							{
-								name: 'date',
-								type: {
-									kind: 'NON_NULL',
-									ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
-								}
-							},
-							{
-								name: 'electionType',
-								type: {
-									kind: 'NON_NULL',
-									ofType: { name: 'Int', kind: 'SCALAR', ofType: null, __proto__: null }
-								}
-							}
-						]
-					},
-					{
-						name: 'regionBreakdowns',
-						type: {
-							kind: 'NON_NULL',
-							ofType: {
-								kind: 'LIST',
-								ofType: {
-									kind: 'NON_NULL',
-									ofType: { name: 'RegionBreakdown', kind: 'OBJECT', ofType: null, __proto__: null }
-								}
-							}
-						},
-						args: [
-							{
-								name: 'date',
-								type: {
-									kind: 'NON_NULL',
-									ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
-								}
-							},
-							{
-								name: 'electionType',
-								type: {
-									kind: 'NON_NULL',
-									ofType: { name: 'Int', kind: 'SCALAR', ofType: null, __proto__: null }
-								}
-							},
-							{
-								name: 'mapMode',
-								type: {
-									kind: 'NON_NULL',
-									ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
-								}
-							},
-							{
-								name: 'rs',
-								type: {
-									kind: 'LIST',
 									ofType: {
-										kind: 'NON_NULL',
-										ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
+										name: 'PartyOption',
+										kind: 'OBJECT',
+										ofType: null
+									}
+								}
+							}
+						},
+						args: [
+							{
+								name: 'electionType',
+								type: {
+									kind: 'NON_NULL',
+									ofType: {
+										name: 'Int',
+										kind: 'SCALAR',
+										ofType: null
 									}
 								}
 							},
 							{
-								name: 'voteType',
-								type: { kind: 'SCALAR', name: 'String', ofType: null, __proto__: null }
-							}
-						]
-					},
-					{
-						name: 'regionData',
-						type: {
-							kind: 'NON_NULL',
-							ofType: { name: 'RegionData', kind: 'OBJECT', ofType: null, __proto__: null }
-						},
-						args: [
-							{
 								name: 'date',
 								type: {
 									kind: 'NON_NULL',
-									ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
-								}
-							},
-							{
-								name: 'electionType',
-								type: {
-									kind: 'NON_NULL',
-									ofType: { name: 'Int', kind: 'SCALAR', ofType: null, __proto__: null }
-								}
-							},
-							{
-								name: 'mapInformation',
-								type: {
-									kind: 'NON_NULL',
-									ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
-								}
-							},
-							{
-								name: 'mapMode',
-								type: {
-									kind: 'NON_NULL',
-									ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
-								}
-							},
-							{
-								name: 'party',
-								type: { kind: 'SCALAR', name: 'String', ofType: null, __proto__: null }
-							},
-							{
-								name: 'rs',
-								type: {
-									kind: 'LIST',
 									ofType: {
-										kind: 'NON_NULL',
-										ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
+										name: 'String',
+										kind: 'SCALAR',
+										ofType: null
 									}
-								}
-							},
-							{
-								name: 'voteType',
-								type: { kind: 'SCALAR', name: 'String', ofType: null, __proto__: null }
-							}
-						]
-					},
-					{
-						name: 'searchCandidates',
-						type: {
-							kind: 'NON_NULL',
-							ofType: {
-								kind: 'LIST',
-								ofType: {
-									kind: 'NON_NULL',
-									ofType: { name: 'CandidateHit', kind: 'OBJECT', ofType: null, __proto__: null }
-								}
-							}
-						},
-						args: [
-							{
-								name: 'q',
-								type: {
-									kind: 'NON_NULL',
-									ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
 								}
 							}
 						]
@@ -1781,8 +1730,7 @@ export const schema = {
 									ofType: {
 										name: 'WahlkreisMandates',
 										kind: 'OBJECT',
-										ofType: null,
-										__proto__: null
+										ofType: null
 									}
 								}
 							}
@@ -1792,14 +1740,319 @@ export const schema = {
 								name: 'date',
 								type: {
 									kind: 'NON_NULL',
-									ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
+									ofType: {
+										name: 'String',
+										kind: 'SCALAR',
+										ofType: null
+									}
 								}
 							},
 							{
 								name: 'electionType',
 								type: {
 									kind: 'NON_NULL',
-									ofType: { name: 'Int', kind: 'SCALAR', ofType: null, __proto__: null }
+									ofType: {
+										name: 'Int',
+										kind: 'SCALAR',
+										ofType: null
+									}
+								}
+							}
+						]
+					},
+					{
+						name: 'candidateResults',
+						type: {
+							kind: 'NON_NULL',
+							ofType: {
+								kind: 'LIST',
+								ofType: {
+									kind: 'NON_NULL',
+									ofType: {
+										name: 'CandidateResult',
+										kind: 'OBJECT',
+										ofType: null
+									}
+								}
+							}
+						},
+						args: [
+							{
+								name: 'electionType',
+								type: {
+									kind: 'NON_NULL',
+									ofType: {
+										name: 'Int',
+										kind: 'SCALAR',
+										ofType: null
+									}
+								}
+							},
+							{
+								name: 'date',
+								type: {
+									kind: 'NON_NULL',
+									ofType: {
+										name: 'String',
+										kind: 'SCALAR',
+										ofType: null
+									}
+								}
+							},
+							{
+								name: 'rs',
+								type: {
+									kind: 'NON_NULL',
+									ofType: {
+										name: 'String',
+										kind: 'SCALAR',
+										ofType: null
+									}
+								}
+							},
+							{
+								name: 'party',
+								type: {
+									kind: 'NON_NULL',
+									ofType: {
+										name: 'String',
+										kind: 'SCALAR',
+										ofType: null
+									}
+								}
+							},
+							{
+								name: 'station',
+								type: {
+									kind: 'SCALAR',
+									name: 'String',
+									ofType: null
+								}
+							}
+						]
+					},
+					{
+						name: 'searchCandidates',
+						type: {
+							kind: 'NON_NULL',
+							ofType: {
+								kind: 'LIST',
+								ofType: {
+									kind: 'NON_NULL',
+									ofType: {
+										name: 'CandidateHit',
+										kind: 'OBJECT',
+										ofType: null
+									}
+								}
+							}
+						},
+						args: [
+							{
+								name: 'q',
+								type: {
+									kind: 'NON_NULL',
+									ofType: {
+										name: 'String',
+										kind: 'SCALAR',
+										ofType: null
+									}
+								}
+							}
+						]
+					},
+					{
+						name: 'eligibleGemeinden',
+						type: {
+							kind: 'NON_NULL',
+							ofType: {
+								name: 'EligibleGemeinden',
+								kind: 'OBJECT',
+								ofType: null
+							}
+						},
+						args: [
+							{
+								name: 'electionType',
+								type: {
+									kind: 'NON_NULL',
+									ofType: {
+										name: 'Int',
+										kind: 'SCALAR',
+										ofType: null
+									}
+								}
+							},
+							{
+								name: 'date',
+								type: {
+									kind: 'NON_NULL',
+									ofType: {
+										name: 'String',
+										kind: 'SCALAR',
+										ofType: null
+									}
+								}
+							}
+						]
+					},
+					{
+						name: 'regionData',
+						type: {
+							kind: 'NON_NULL',
+							ofType: {
+								name: 'RegionData',
+								kind: 'OBJECT',
+								ofType: null
+							}
+						},
+						args: [
+							{
+								name: 'electionType',
+								type: {
+									kind: 'NON_NULL',
+									ofType: {
+										name: 'Int',
+										kind: 'SCALAR',
+										ofType: null
+									}
+								}
+							},
+							{
+								name: 'date',
+								type: {
+									kind: 'NON_NULL',
+									ofType: {
+										name: 'String',
+										kind: 'SCALAR',
+										ofType: null
+									}
+								}
+							},
+							{
+								name: 'mapMode',
+								type: {
+									kind: 'NON_NULL',
+									ofType: {
+										name: 'String',
+										kind: 'SCALAR',
+										ofType: null
+									}
+								}
+							},
+							{
+								name: 'mapInformation',
+								type: {
+									kind: 'NON_NULL',
+									ofType: {
+										name: 'String',
+										kind: 'SCALAR',
+										ofType: null
+									}
+								}
+							},
+							{
+								name: 'party',
+								type: {
+									kind: 'SCALAR',
+									name: 'String',
+									ofType: null
+								}
+							},
+							{
+								name: 'voteType',
+								type: {
+									kind: 'SCALAR',
+									name: 'String',
+									ofType: null
+								}
+							},
+							{
+								name: 'rs',
+								type: {
+									kind: 'LIST',
+									ofType: {
+										kind: 'NON_NULL',
+										ofType: {
+											name: 'String',
+											kind: 'SCALAR',
+											ofType: null
+										}
+									}
+								}
+							}
+						]
+					},
+					{
+						name: 'regionBreakdowns',
+						type: {
+							kind: 'NON_NULL',
+							ofType: {
+								kind: 'LIST',
+								ofType: {
+									kind: 'NON_NULL',
+									ofType: {
+										name: 'RegionBreakdown',
+										kind: 'OBJECT',
+										ofType: null
+									}
+								}
+							}
+						},
+						args: [
+							{
+								name: 'electionType',
+								type: {
+									kind: 'NON_NULL',
+									ofType: {
+										name: 'Int',
+										kind: 'SCALAR',
+										ofType: null
+									}
+								}
+							},
+							{
+								name: 'date',
+								type: {
+									kind: 'NON_NULL',
+									ofType: {
+										name: 'String',
+										kind: 'SCALAR',
+										ofType: null
+									}
+								}
+							},
+							{
+								name: 'mapMode',
+								type: {
+									kind: 'NON_NULL',
+									ofType: {
+										name: 'String',
+										kind: 'SCALAR',
+										ofType: null
+									}
+								}
+							},
+							{
+								name: 'rs',
+								type: {
+									kind: 'LIST',
+									ofType: {
+										kind: 'NON_NULL',
+										ofType: {
+											name: 'String',
+											kind: 'SCALAR',
+											ofType: null
+										}
+									}
+								}
+							},
+							{
+								name: 'voteType',
+								type: {
+									kind: 'SCALAR',
+									name: 'String',
+									ofType: null
 								}
 							}
 						]
@@ -1812,15 +2065,41 @@ export const schema = {
 				name: 'RegionBreakdown',
 				fields: [
 					{
-						name: 'eligible',
-						type: { kind: 'SCALAR', name: 'Float', ofType: null, __proto__: null },
-						args: []
-					},
-					{
 						name: 'key',
 						type: {
 							kind: 'NON_NULL',
-							ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
+							ofType: {
+								name: 'String',
+								kind: 'SCALAR',
+								ofType: null
+							}
+						},
+						args: []
+					},
+					{
+						name: 'turnout',
+						type: {
+							kind: 'SCALAR',
+							name: 'Float',
+							ofType: null
+						},
+						args: []
+					},
+					{
+						name: 'eligible',
+						type: {
+							kind: 'SCALAR',
+							name: 'Float',
+							ofType: null
+						},
+						args: []
+					},
+					{
+						name: 'seatTotal',
+						type: {
+							kind: 'SCALAR',
+							name: 'Int',
+							ofType: null
 						},
 						args: []
 					},
@@ -1828,7 +2107,11 @@ export const schema = {
 						name: 'postalElsewhere',
 						type: {
 							kind: 'NON_NULL',
-							ofType: { name: 'Boolean', kind: 'SCALAR', ofType: null, __proto__: null }
+							ofType: {
+								name: 'Boolean',
+								kind: 'SCALAR',
+								ofType: null
+							}
 						},
 						args: []
 					},
@@ -1843,22 +2126,11 @@ export const schema = {
 									ofType: {
 										name: 'RegionBreakdownRow',
 										kind: 'OBJECT',
-										ofType: null,
-										__proto__: null
+										ofType: null
 									}
 								}
 							}
 						},
-						args: []
-					},
-					{
-						name: 'seatTotal',
-						type: { kind: 'SCALAR', name: 'Int', ofType: null, __proto__: null },
-						args: []
-					},
-					{
-						name: 'turnout',
-						type: { kind: 'SCALAR', name: 'Float', ofType: null, __proto__: null },
 						args: []
 					}
 				],
@@ -1869,33 +2141,57 @@ export const schema = {
 				name: 'RegionBreakdownRow',
 				fields: [
 					{
-						name: 'candidate',
-						type: { kind: 'SCALAR', name: 'String', ofType: null, __proto__: null },
+						name: 'partyName',
+						type: {
+							kind: 'SCALAR',
+							name: 'String',
+							ofType: null
+						},
 						args: []
 					},
 					{
 						name: 'color',
-						type: { kind: 'SCALAR', name: 'String', ofType: null, __proto__: null },
-						args: []
-					},
-					{
-						name: 'partyName',
-						type: { kind: 'SCALAR', name: 'String', ofType: null, __proto__: null },
-						args: []
-					},
-					{
-						name: 'seats',
-						type: { kind: 'SCALAR', name: 'Int', ofType: null, __proto__: null },
-						args: []
-					},
-					{
-						name: 'voteCount',
-						type: { kind: 'SCALAR', name: 'Int', ofType: null, __proto__: null },
+						type: {
+							kind: 'SCALAR',
+							name: 'String',
+							ofType: null
+						},
 						args: []
 					},
 					{
 						name: 'votePercent',
-						type: { kind: 'SCALAR', name: 'Float', ofType: null, __proto__: null },
+						type: {
+							kind: 'SCALAR',
+							name: 'Float',
+							ofType: null
+						},
+						args: []
+					},
+					{
+						name: 'voteCount',
+						type: {
+							kind: 'SCALAR',
+							name: 'Int',
+							ofType: null
+						},
+						args: []
+					},
+					{
+						name: 'seats',
+						type: {
+							kind: 'SCALAR',
+							name: 'Int',
+							ofType: null
+						},
+						args: []
+					},
+					{
+						name: 'candidate',
+						type: {
+							kind: 'SCALAR',
+							name: 'String',
+							ofType: null
+						},
 						args: []
 					}
 				],
@@ -1906,6 +2202,27 @@ export const schema = {
 				name: 'RegionData',
 				fields: [
 					{
+						name: 'keyField',
+						type: {
+							kind: 'NON_NULL',
+							ofType: {
+								name: 'String',
+								kind: 'SCALAR',
+								ofType: null
+							}
+						},
+						args: []
+					},
+					{
+						name: 'legend',
+						type: {
+							kind: 'OBJECT',
+							name: 'Legend',
+							ofType: null
+						},
+						args: []
+					},
+					{
 						name: 'items',
 						type: {
 							kind: 'NON_NULL',
@@ -1913,23 +2230,14 @@ export const schema = {
 								kind: 'LIST',
 								ofType: {
 									kind: 'NON_NULL',
-									ofType: { name: 'RegionItem', kind: 'OBJECT', ofType: null, __proto__: null }
+									ofType: {
+										name: 'RegionItem',
+										kind: 'OBJECT',
+										ofType: null
+									}
 								}
 							}
 						},
-						args: []
-					},
-					{
-						name: 'keyField',
-						type: {
-							kind: 'NON_NULL',
-							ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
-						},
-						args: []
-					},
-					{
-						name: 'legend',
-						type: { kind: 'OBJECT', name: 'Legend', ofType: null, __proto__: null },
 						args: []
 					}
 				],
@@ -1940,47 +2248,205 @@ export const schema = {
 				name: 'RegionItem',
 				fields: [
 					{
-						name: 'color',
-						type: { kind: 'SCALAR', name: 'String', ofType: null, __proto__: null },
-						args: []
-					},
-					{
 						name: 'key',
 						type: {
 							kind: 'NON_NULL',
-							ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
+							ofType: {
+								name: 'String',
+								kind: 'SCALAR',
+								ofType: null
+							}
+						},
+						args: []
+					},
+					{
+						name: 'color',
+						type: {
+							kind: 'SCALAR',
+							name: 'String',
+							ofType: null
+						},
+						args: []
+					},
+					{
+						name: 'turnoutPercent',
+						type: {
+							kind: 'SCALAR',
+							name: 'Float',
+							ofType: null
+						},
+						args: []
+					},
+					{
+						name: 'votePercent',
+						type: {
+							kind: 'SCALAR',
+							name: 'Float',
+							ofType: null
+						},
+						args: []
+					},
+					{
+						name: 'partyName',
+						type: {
+							kind: 'SCALAR',
+							name: 'String',
+							ofType: null
 						},
 						args: []
 					},
 					{
 						name: 'notCompeting',
-						type: { kind: 'SCALAR', name: 'Boolean', ofType: null, __proto__: null },
-						args: []
-					},
-					{
-						name: 'partyName',
-						type: { kind: 'SCALAR', name: 'String', ofType: null, __proto__: null },
-						args: []
-					},
-					{
-						name: 'turnoutPercent',
-						type: { kind: 'SCALAR', name: 'Float', ofType: null, __proto__: null },
-						args: []
-					},
-					{
-						name: 'votePercent',
-						type: { kind: 'SCALAR', name: 'Float', ofType: null, __proto__: null },
+						type: {
+							kind: 'SCALAR',
+							name: 'Boolean',
+							ofType: null
+						},
 						args: []
 					}
 				],
 				interfaces: []
 			},
-			{ kind: 'SCALAR', name: 'String' },
+			{
+				kind: 'ENUM',
+				name: 'SortingParameter',
+				enumValues: [
+					{
+						name: 'asc'
+					},
+					{
+						name: 'desc'
+					}
+				]
+			},
 			{
 				kind: 'INPUT_OBJECT',
 				name: 'StringWhereInputArgument',
-				isOneOf: void 0,
 				inputFields: [
+					{
+						name: 'eq',
+						type: {
+							kind: 'SCALAR',
+							name: 'String',
+							ofType: null
+						}
+					},
+					{
+						name: 'ne',
+						type: {
+							kind: 'SCALAR',
+							name: 'String',
+							ofType: null
+						}
+					},
+					{
+						name: 'in',
+						type: {
+							kind: 'LIST',
+							ofType: {
+								kind: 'NON_NULL',
+								ofType: {
+									name: 'String',
+									kind: 'SCALAR',
+									ofType: null
+								}
+							}
+						}
+					},
+					{
+						name: 'notIn',
+						type: {
+							kind: 'LIST',
+							ofType: {
+								kind: 'NON_NULL',
+								ofType: {
+									name: 'String',
+									kind: 'SCALAR',
+									ofType: null
+								}
+							}
+						}
+					},
+					{
+						name: 'isNull',
+						type: {
+							kind: 'SCALAR',
+							name: 'Boolean',
+							ofType: null
+						}
+					},
+					{
+						name: 'isNotNull',
+						type: {
+							kind: 'SCALAR',
+							name: 'Boolean',
+							ofType: null
+						}
+					},
+					{
+						name: 'gt',
+						type: {
+							kind: 'SCALAR',
+							name: 'String',
+							ofType: null
+						}
+					},
+					{
+						name: 'gte',
+						type: {
+							kind: 'SCALAR',
+							name: 'String',
+							ofType: null
+						}
+					},
+					{
+						name: 'lt',
+						type: {
+							kind: 'SCALAR',
+							name: 'String',
+							ofType: null
+						}
+					},
+					{
+						name: 'lte',
+						type: {
+							kind: 'SCALAR',
+							name: 'String',
+							ofType: null
+						}
+					},
+					{
+						name: 'like',
+						type: {
+							kind: 'SCALAR',
+							name: 'String',
+							ofType: null
+						}
+					},
+					{
+						name: 'ilike',
+						type: {
+							kind: 'SCALAR',
+							name: 'String',
+							ofType: null
+						}
+					},
+					{
+						name: 'notLike',
+						type: {
+							kind: 'SCALAR',
+							name: 'String',
+							ofType: null
+						}
+					},
+					{
+						name: 'notIlike',
+						type: {
+							kind: 'SCALAR',
+							name: 'String',
+							ofType: null
+						}
+					},
 					{
 						name: 'AND',
 						type: {
@@ -1990,22 +2456,10 @@ export const schema = {
 								ofType: {
 									name: 'StringWhereInputArgument',
 									kind: 'INPUT_OBJECT',
-									ofType: null,
-									__proto__: null
+									ofType: null
 								}
 							}
-						},
-						defaultValue: void 0
-					},
-					{
-						name: 'NOT',
-						type: {
-							kind: 'INPUT_OBJECT',
-							name: 'StringWhereInputArgument',
-							ofType: null,
-							__proto__: null
-						},
-						defaultValue: void 0
+						}
 					},
 					{
 						name: 'OR',
@@ -2016,127 +2470,18 @@ export const schema = {
 								ofType: {
 									name: 'StringWhereInputArgument',
 									kind: 'INPUT_OBJECT',
-									ofType: null,
-									__proto__: null
+									ofType: null
 								}
 							}
-						},
-						defaultValue: void 0
+						}
 					},
 					{
-						name: 'arrayContained',
+						name: 'NOT',
 						type: {
-							kind: 'LIST',
-							ofType: {
-								kind: 'NON_NULL',
-								ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
-							}
-						},
-						defaultValue: void 0
-					},
-					{
-						name: 'arrayContains',
-						type: {
-							kind: 'LIST',
-							ofType: {
-								kind: 'NON_NULL',
-								ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
-							}
-						},
-						defaultValue: void 0
-					},
-					{
-						name: 'arrayOverlaps',
-						type: {
-							kind: 'LIST',
-							ofType: {
-								kind: 'NON_NULL',
-								ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
-							}
-						},
-						defaultValue: void 0
-					},
-					{
-						name: 'eq',
-						type: { kind: 'SCALAR', name: 'String', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'gt',
-						type: { kind: 'SCALAR', name: 'String', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'gte',
-						type: { kind: 'SCALAR', name: 'String', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'ilike',
-						type: { kind: 'SCALAR', name: 'String', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'in',
-						type: {
-							kind: 'LIST',
-							ofType: {
-								kind: 'NON_NULL',
-								ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
-							}
-						},
-						defaultValue: void 0
-					},
-					{
-						name: 'isNotNull',
-						type: { kind: 'SCALAR', name: 'Boolean', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'isNull',
-						type: { kind: 'SCALAR', name: 'Boolean', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'like',
-						type: { kind: 'SCALAR', name: 'String', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'lt',
-						type: { kind: 'SCALAR', name: 'String', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'lte',
-						type: { kind: 'SCALAR', name: 'String', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'ne',
-						type: { kind: 'SCALAR', name: 'String', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'notIlike',
-						type: { kind: 'SCALAR', name: 'String', ofType: null, __proto__: null },
-						defaultValue: void 0
-					},
-					{
-						name: 'notIn',
-						type: {
-							kind: 'LIST',
-							ofType: {
-								kind: 'NON_NULL',
-								ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
-							}
-						},
-						defaultValue: void 0
-					},
-					{
-						name: 'notLike',
-						type: { kind: 'SCALAR', name: 'String', ofType: null, __proto__: null },
-						defaultValue: void 0
+							kind: 'INPUT_OBJECT',
+							name: 'StringWhereInputArgument',
+							ofType: null
+						}
 					}
 				]
 			},
@@ -2145,15 +2490,23 @@ export const schema = {
 				name: 'WahlkreisMandates',
 				fields: [
 					{
-						name: 'direct',
-						type: { kind: 'OBJECT', name: 'MandateDirect', ofType: null, __proto__: null },
-						args: []
-					},
-					{
 						name: 'districtId',
 						type: {
 							kind: 'NON_NULL',
-							ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
+							ofType: {
+								name: 'String',
+								kind: 'SCALAR',
+								ofType: null
+							}
+						},
+						args: []
+					},
+					{
+						name: 'direct',
+						type: {
+							kind: 'OBJECT',
+							name: 'MandateDirect',
+							ofType: null
 						},
 						args: []
 					},
@@ -2165,7 +2518,11 @@ export const schema = {
 								kind: 'LIST',
 								ofType: {
 									kind: 'NON_NULL',
-									ofType: { name: 'MandateList', kind: 'OBJECT', ofType: null, __proto__: null }
+									ofType: {
+										name: 'MandateList',
+										kind: 'OBJECT',
+										ofType: null
+									}
 								}
 							}
 						},
@@ -2179,7 +2536,11 @@ export const schema = {
 								kind: 'LIST',
 								ofType: {
 									kind: 'NON_NULL',
-									ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
+									ofType: {
+										name: 'String',
+										kind: 'SCALAR',
+										ofType: null
+									}
 								}
 							}
 						},
@@ -2193,7 +2554,11 @@ export const schema = {
 								kind: 'LIST',
 								ofType: {
 									kind: 'NON_NULL',
-									ofType: { name: 'String', kind: 'SCALAR', ofType: null, __proto__: null }
+									ofType: {
+										name: 'String',
+										kind: 'SCALAR',
+										ofType: null
+									}
 								}
 							}
 						},

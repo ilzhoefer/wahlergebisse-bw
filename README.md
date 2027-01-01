@@ -4,8 +4,8 @@ A public dashboard for election results in Baden-Württemberg, from Gemeinderat 
 an interactive map of results by region, a CSV data export, and a password-gated admin page that
 crawls new elections.
 
-Built with SvelteKit, TypeScript, Bun, Tailwind CSS, GraphQL ([rumble](https://github.com/m1212e/rumble) +
-Pothos + Yoga) and Drizzle ORM against PostgreSQL. German and English UI via
+Built with SvelteKit, TypeScript, Bun, Tailwind CSS, GraphQL ([rumble](https://github.com/m1212e/rumble))
+and Drizzle ORM against PostgreSQL. German and English UI via
 [Paraglide](https://inlang.com/m/gerre34r/library-inlang-paraglideJs) (German is the base locale).
 
 ## Status
@@ -157,10 +157,7 @@ Other useful scripts: `bun run check` (type-check), `bun run lint` / `bun run fo
 
 To regenerate the typed GraphQL client (`src/lib/generated-client/`) after changing
 `src/lib/server/graphql/index.ts`'s query/mutation fields: start `bun run dev`, then hit
-`GET /dev/generate-graphql-client` (dev-only route). Afterwards, re-apply the small manual patch
-documented at the top of `src/lib/generated-client/client.ts` (the codegen currently omits
-`Mutation`/`Subscription` type aliases when the schema defines neither, which is harmless while the
-schema has no mutations).
+`GET /dev/generate-graphql-client` (dev-only route).
 
 To add or change UI text, edit `messages/de.json` (base locale) and `messages/en.json`, then use it
 in a component via `import * as m from '#lib/paraglide/messages.js'; m.your_key()`. `src/lib/paraglide/`

@@ -9,6 +9,14 @@ updates:
     groups:
       minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      # typescript-eslint doesn't support TypeScript 7 yet. svelte-check already uses it, installed as
+      # @typescript/native.
+      - dependency-name: typescript
+        update-types: ['version-update:semver-major']
+      # Raised by hand.
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
   - package-ecosystem: github-actions
     directory: /
     schedule:

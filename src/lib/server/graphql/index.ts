@@ -1,6 +1,6 @@
-import { rumble } from '@m1212e/rumble';
+import { rumble, type Driver } from '@m1212e/rumble';
+import { RumbleError } from '@m1212e/rumble/error';
 import { db } from '#lib/server/db/index.ts';
-import * as schema from '#lib/server/db/schema.ts';
 import {
 	getElectionTypes,
 	getAllElectionDates,
@@ -12,97 +12,88 @@ import {
 	possibleMapModes,
 	searchCandidates,
 	getCandidateResults,
-	type CandidateHit,
-	type CandidateResult,
 	type MapMode,
 	type MapInformationMode,
-	type BreakdownGrain,
-	type RegionBreakdown
+	type BreakdownGrain
 } from '#lib/server/map/queries.ts';
 import { memo } from '#lib/server/queryCache.ts';
 import {
 	getWahlkreisGemeinden,
 	getWahlkreisMandates,
-	getWahlkreisBezirke,
-	type WahlkreisMandates
+	getWahlkreisBezirke
 } from '#lib/server/map/mandates.ts';
 import { turnoutColorScale, partyColorScale, diffColorScale } from '#lib/map/colors.ts';
 
 /** The map sends at most every Gemeinde (~1100); the lists also become memo keys, so bound them. */
 const MAX_RS = 2000;
-function checkRs<T>(rs: T[] | null | undefined) {
-	if (rs && rs.length > MAX_RS) throw new Error(`rs: at most ${MAX_RS} entries`);
+function checkRs<T>(rs: readonly T[] | null | undefined) {
+	if (rs && rs.length > MAX_RS) throw new RumbleError(`rs: at most ${MAX_RS} entries`);
 }
+
+/**
+ * rumble only knows node-postgres; this lets it read through the app's postgres.js pool. No field here
+ * does so yet. Guarded writes and transactions would also need `begin` (see rumble's `Driver` type).
+ */
+const driver: Driver = {
+	query: async (query, params, returning) => {
+		const rows = await db.$client.unsafe(query, params as never[]).values();
+		return returning ? rows : rows.count;
+	}
+};
 
 /*
  * Phase 1/2 data (map view, CSV export) is fully public — no abilities are defined here, and these
  * query fields are plain custom resolvers wrapping the existing hand-written Drizzle query functions
- * from src/lib/server/map/, not rumble's auto object()/query() CRUD helpers. Abilities (and rumble's
- * auto helpers) become relevant starting with Phase 3's admin-only crawl trigger.
+ * from src/lib/server/map/, not rumble's auto implementObject()/implementQuery() CRUD helpers.
+ * Abilities (and rumble's auto helpers) become relevant starting with Phase 3's admin-only crawl
+ * trigger.
  */
-export const { schemaBuilder, createYoga, clientCreator } = rumble({
-	db,
-	schema,
-	context: () => ({})
+export const r = await rumble({
+	db: { _: db._, $client: driver },
+	// Asks the database at startup about indexes for rumble's own relation queries, which nothing here
+	// uses; `bun run build` loads this module without a database.
+	missingIndexWarnings: false
 });
 
-const ElectionTypeOptionRef = schemaBuilder
-	.objectRef<{ electionType: number; electionDescription: string | null }>('ElectionTypeOption')
-	.implement({
-		fields: (t) => ({
-			electionType: t.exposeInt('electionType'),
-			electionDescription: t.exposeString('electionDescription', { nullable: true })
-		})
-	});
+const ElectionTypeOptionRef = r.objectType('ElectionTypeOption', {
+	fields: {
+		electionType: 'Int',
+		electionDescription: { type: 'String', nullable: true }
+	}
+});
 
-const ElectionDateRef = schemaBuilder
-	.objectRef<{ electionType: number | null; date: string | null }>('ElectionDate')
-	.implement({
-		fields: (t) => ({
-			electionType: t.exposeInt('electionType', { nullable: true }),
-			date: t.exposeString('date', { nullable: true })
-		})
-	});
+const ElectionDateRef = r.objectType('ElectionDate', {
+	fields: {
+		electionType: { type: 'Int', nullable: true },
+		date: { type: 'String', nullable: true }
+	}
+});
 
-const MapModesRef = schemaBuilder
-	.objectRef<{ possibleModes: MapMode[]; selectedMode: MapMode }>('MapModes')
-	.implement({
-		fields: (t) => ({
-			possibleModes: t.stringList({ resolve: (parent) => parent.possibleModes }),
-			selectedMode: t.exposeString('selectedMode')
-		})
-	});
+const MapModesRef = r.objectType('MapModes', {
+	fields: { possibleModes: ['String'], selectedMode: 'String' }
+});
 
-const PartyOptionRef = schemaBuilder
-	.objectRef<{ nameShort: string | null; partyFamilyId: number }>('PartyOption')
-	.implement({
-		fields: (t) => ({
-			nameShort: t.exposeString('nameShort', { nullable: true }),
-			partyFamilyId: t.exposeInt('partyFamilyId')
-		})
-	});
+const PartyOptionRef = r.objectType('PartyOption', {
+	fields: {
+		nameShort: { type: 'String', nullable: true },
+		partyFamilyId: 'Int'
+	}
+});
 
-const CandidateHitRef = schemaBuilder.objectRef<CandidateHit>('CandidateHit').implement({
-	fields: (t) => ({
-		name: t.exposeString('name'),
-		party: t.exposeString('party', { nullable: true }),
+const CandidateHitRef = r.objectType('CandidateHit', {
+	fields: {
+		name: 'String',
+		party: { type: 'String', nullable: true },
 		// String: rs overflows GraphQL's 32-bit Int (see regionData's `rs` arg).
-		rs: t.string({ resolve: (parent) => String(parent.rs) }),
-		electionType: t.exposeInt('electionType'),
-		date: t.exposeString('date')
-	})
+		rs: 'String',
+		electionType: 'Int',
+		date: 'String'
+	}
 });
 
-// Wrapped in an object (rather than a bare `[String]` query return) to match every other list field in
-// this schema — rumble's typed client doesn't handle a top-level scalar-array query field well (its
-// field-selection type assumes a query's array elements are always an object to select fields from).
-const EligibleGemeindenRef = schemaBuilder
-	.objectRef<{ rsList: string[] }>('EligibleGemeinden')
-	.implement({
-		fields: (t) => ({
-			rsList: t.stringList({ resolve: (parent) => parent.rsList })
-		})
-	});
+const EligibleGemeindenRef = r.objectType('EligibleGemeinden', {
+	fields: { rsList: ['String'] }
+});
 
 interface RegionItem {
 	key: string;
@@ -113,15 +104,15 @@ interface RegionItem {
 	notCompeting?: boolean;
 }
 
-const RegionItemRef = schemaBuilder.objectRef<RegionItem>('RegionItem').implement({
-	fields: (t) => ({
-		key: t.exposeString('key'),
-		color: t.exposeString('color', { nullable: true }),
-		turnoutPercent: t.exposeFloat('turnoutPercent', { nullable: true }),
-		votePercent: t.exposeFloat('votePercent', { nullable: true }),
-		partyName: t.exposeString('partyName', { nullable: true }),
-		notCompeting: t.exposeBoolean('notCompeting', { nullable: true })
-	})
+const RegionItemRef = r.objectType('RegionItem', {
+	fields: {
+		key: 'String',
+		color: { type: 'String', nullable: true },
+		turnoutPercent: { type: 'Float', nullable: true },
+		votePercent: { type: 'Float', nullable: true },
+		partyName: { type: 'String', nullable: true },
+		notCompeting: { type: 'Boolean', nullable: true }
+	}
 });
 
 interface LegendEntry {
@@ -138,26 +129,19 @@ interface Legend {
 	entries?: LegendEntry[];
 }
 
-const LegendEntryRef = schemaBuilder.objectRef<LegendEntry>('LegendEntry').implement({
-	fields: (t) => ({
-		name: t.exposeString('name'),
-		color: t.exposeString('color')
-	})
+const LegendEntryRef = r.objectType('LegendEntry', {
+	fields: { name: 'String', color: 'String' }
 });
 
-const LegendRef = schemaBuilder.objectRef<Legend>('Legend').implement({
-	fields: (t) => ({
-		type: t.exposeString('type'),
-		min: t.exposeFloat('min', { nullable: true }),
-		max: t.exposeFloat('max', { nullable: true }),
-		partyName: t.exposeString('partyName', { nullable: true }),
-		color: t.exposeString('color', { nullable: true }),
-		entries: t.field({
-			type: [LegendEntryRef],
-			nullable: true,
-			resolve: (parent) => parent.entries
-		})
-	})
+const LegendRef = r.objectType('Legend', {
+	fields: {
+		type: 'String',
+		min: { type: 'Float', nullable: true },
+		max: { type: 'Float', nullable: true },
+		partyName: { type: 'String', nullable: true },
+		color: { type: 'String', nullable: true },
+		entries: { type: [LegendEntryRef], nullable: true }
+	}
 });
 
 interface RegionData {
@@ -166,77 +150,65 @@ interface RegionData {
 	items: RegionItem[];
 }
 
-const RegionDataRef = schemaBuilder.objectRef<RegionData>('RegionData').implement({
-	fields: (t) => ({
-		keyField: t.exposeString('keyField'),
-		legend: t.field({ type: LegendRef, nullable: true, resolve: (parent) => parent.legend }),
-		items: t.field({ type: [RegionItemRef], resolve: (parent) => parent.items })
-	})
+const RegionDataRef = r.objectType('RegionData', {
+	fields: {
+		keyField: 'String',
+		legend: { type: LegendRef, nullable: true },
+		items: [RegionItemRef]
+	}
 });
 
-const RegionBreakdownRowRef = schemaBuilder
-	.objectRef<RegionBreakdown['rows'][number]>('RegionBreakdownRow')
-	.implement({
-		fields: (t) => ({
-			partyName: t.exposeString('partyName', { nullable: true }),
-			color: t.exposeString('color', { nullable: true }),
-			votePercent: t.exposeFloat('votePercent', { nullable: true }),
-			voteCount: t.exposeInt('voteCount', { nullable: true }),
-			seats: t.exposeInt('seats', { nullable: true }),
-			candidate: t.exposeString('candidate', { nullable: true })
-		})
-	});
-
-const MandateDirectRef = schemaBuilder
-	.objectRef<NonNullable<WahlkreisMandates['direct']>>('MandateDirect')
-	.implement({
-		fields: (t) => ({
-			name: t.exposeString('name', { nullable: true }),
-			party: t.exposeString('party'),
-			percent: t.exposeFloat('percent', { nullable: true }),
-			seat: t.exposeBoolean('seat')
-		})
-	});
-const MandateListRef = schemaBuilder
-	.objectRef<WahlkreisMandates['list'][number]>('MandateList')
-	.implement({
-		fields: (t) => ({
-			name: t.exposeString('name'),
-			party: t.exposeString('party'),
-			listPlace: t.exposeInt('listPlace', { nullable: true })
-		})
-	});
-const WahlkreisMandatesRef = schemaBuilder
-	.objectRef<WahlkreisMandates & { rs: string[]; bezirke: string[] }>('WahlkreisMandates')
-	.implement({
-		fields: (t) => ({
-			districtId: t.exposeString('districtId'),
-			direct: t.field({ type: MandateDirectRef, nullable: true, resolve: (p) => p.direct }),
-			list: t.field({ type: [MandateListRef], resolve: (p) => p.list }),
-			/** The Gemeinden (rs) this Wahlkreis covers — String: rs overflows GraphQL's Int. */
-			rs: t.stringList({ resolve: (p) => p.rs }),
-			/** Wahlbezirke in it of Gemeinden spanning several Wahlkreise (keyed as on the map). */
-			bezirke: t.stringList({ resolve: (p) => p.bezirke })
-		})
-	});
-
-const CandidateResultRef = schemaBuilder.objectRef<CandidateResult>('CandidateResult').implement({
-	fields: (t) => ({
-		name: t.exposeString('name'),
-		votes: t.exposeFloat('votes'),
-		elected: t.exposeBoolean('elected')
-	})
+const RegionBreakdownRowRef = r.objectType('RegionBreakdownRow', {
+	fields: {
+		partyName: { type: 'String', nullable: true },
+		color: { type: 'String', nullable: true },
+		votePercent: { type: 'Float', nullable: true },
+		voteCount: { type: 'Int', nullable: true },
+		seats: { type: 'Int', nullable: true },
+		candidate: { type: 'String', nullable: true }
+	}
 });
 
-const RegionBreakdownRef = schemaBuilder.objectRef<RegionBreakdown>('RegionBreakdown').implement({
-	fields: (t) => ({
-		key: t.exposeString('key'),
-		turnout: t.exposeFloat('turnout', { nullable: true }),
-		eligible: t.exposeFloat('eligible', { nullable: true }),
-		seatTotal: t.exposeInt('seatTotal', { nullable: true }),
-		postalElsewhere: t.boolean({ resolve: (parent) => parent.postalElsewhere ?? false }),
-		rows: t.field({ type: [RegionBreakdownRowRef], resolve: (parent) => parent.rows })
-	})
+const MandateDirectRef = r.objectType('MandateDirect', {
+	fields: {
+		name: { type: 'String', nullable: true },
+		party: 'String',
+		percent: { type: 'Float', nullable: true },
+		seat: 'Boolean'
+	}
+});
+const MandateListRef = r.objectType('MandateList', {
+	fields: {
+		name: 'String',
+		party: 'String',
+		listPlace: { type: 'Int', nullable: true }
+	}
+});
+const WahlkreisMandatesRef = r.objectType('WahlkreisMandates', {
+	fields: {
+		districtId: 'String',
+		direct: { type: MandateDirectRef, nullable: true },
+		list: [MandateListRef],
+		/** The Gemeinden (rs) this Wahlkreis covers — String: rs overflows GraphQL's Int. */
+		rs: ['String'],
+		/** Wahlbezirke in it of Gemeinden spanning several Wahlkreise (keyed as on the map). */
+		bezirke: ['String']
+	}
+});
+
+const CandidateResultRef = r.objectType('CandidateResult', {
+	fields: { name: 'String', votes: 'Float', elected: 'Boolean' }
+});
+
+const RegionBreakdownRef = r.objectType('RegionBreakdown', {
+	fields: {
+		key: 'String',
+		turnout: { type: 'Float', nullable: true },
+		eligible: { type: 'Float', nullable: true },
+		seatTotal: { type: 'Int', nullable: true },
+		postalElsewhere: 'Boolean',
+		rows: [RegionBreakdownRowRef]
+	}
 });
 
 /** Kartenansicht's `mapMode` argument convention (`MapMode`, the map's display-resolution level) maps
@@ -256,145 +228,157 @@ function grainOf(mapMode: MapMode): BreakdownGrain {
 	}
 }
 
-schemaBuilder.queryFields((t) => ({
-	electionTypes: t.field({
-		type: [ElectionTypeOptionRef],
-		resolve: async () => {
-			const rows = await getElectionTypes(db);
-			return rows.filter((r) => r.electionType !== null) as {
-				electionType: number;
-				electionDescription: string | null;
-			}[];
-		}
-	}),
-	allElectionDates: t.field({
-		type: [ElectionDateRef],
-		resolve: () => getAllElectionDates(db)
-	}),
-	mapModes: t.field({
-		type: MapModesRef,
-		args: { electionType: t.arg.int({ required: true }) },
-		resolve: (_root, args) => possibleMapModes(args.electionType)
-	}),
-	parties: t.field({
-		type: [PartyOptionRef],
-		args: {
-			electionType: t.arg.int({ required: true }),
-			date: t.arg.string({ required: true })
-		},
-		resolve: (_root, args) =>
-			memo('parties', args, () => getParties(db, args.date, args.electionType))
-	}),
-	// Not memoized on purpose: every keystroke is a new key and would evict map queries from the
-	// FIFO-capped cache (queryCache.ts), while this query itself is cheap (~17k indexed rows).
-	// Static per-election files (see mandates.ts), plus each Wahlkreis's Gemeinden.
-	wahlkreisMandates: t.field({
-		type: [WahlkreisMandatesRef],
-		args: {
-			date: t.arg.string({ required: true }),
-			electionType: t.arg.int({ required: true })
-		},
-		resolve: async (_root, args) => {
-			const [gemeinden, bezirke] = await Promise.all([
-				memo('wahlkreisGemeinden', args, () =>
-					getWahlkreisGemeinden(db, args.electionType, args.date)
-				),
-				memo('wahlkreisBezirke', args, () => getWahlkreisBezirke(db, args.electionType, args.date))
-			]);
-			return getWahlkreisMandates(args.date).map((m) => ({
-				...m,
-				rs: gemeinden.get(m.districtId) ?? [],
-				bezirke: bezirke.get(m.districtId) ?? []
-			}));
-		}
-	}),
-	// One list's candidates in one Gemeinde (or Stuttgart Wahlbezirk) — the panel's party-row
-	// expansion for Gemeinderats-/Kreistagswahl. rs is String: it overflows GraphQL's 32-bit Int.
-	candidateResults: t.field({
-		type: [CandidateResultRef],
-		args: {
-			electionType: t.arg.int({ required: true }),
-			date: t.arg.string({ required: true }),
-			rs: t.arg.string({ required: true }),
-			party: t.arg.string({ required: true }),
-			station: t.arg.string()
-		},
-		resolve: (_root, args) =>
-			memo('candidateResults', args, () =>
-				getCandidateResults(db, {
-					electionType: args.electionType,
-					date: args.date,
-					rs: Number(args.rs),
-					party: args.party,
-					station: args.station ?? undefined
-				})
+r.queryField('electionTypes', {
+	type: [ElectionTypeOptionRef],
+	resolve: async () => {
+		const rows = await getElectionTypes(db);
+		return rows.filter((r) => r.electionType !== null) as {
+			electionType: number;
+			electionDescription: string | null;
+		}[];
+	}
+});
+
+r.queryField('allElectionDates', {
+	type: [ElectionDateRef],
+	resolve: () => getAllElectionDates(db)
+});
+
+r.queryField('mapModes', {
+	type: MapModesRef,
+	args: { electionType: 'Int' },
+	resolve: ({ args }) => possibleMapModes(args.electionType)
+});
+
+r.queryField('parties', {
+	type: [PartyOptionRef],
+	args: {
+		electionType: 'Int',
+		date: 'String'
+	},
+	resolve: ({ args }) => memo('parties', args, () => getParties(db, args.date, args.electionType))
+});
+
+// Not memoized on purpose: every keystroke is a new key and would evict map queries from the
+// FIFO-capped cache (queryCache.ts), while this query itself is cheap (~17k indexed rows).
+// Static per-election files (see mandates.ts), plus each Wahlkreis's Gemeinden.
+r.queryField('wahlkreisMandates', {
+	type: [WahlkreisMandatesRef],
+	args: {
+		date: 'String',
+		electionType: 'Int'
+	},
+	resolve: async ({ args }) => {
+		const [gemeinden, bezirke] = await Promise.all([
+			memo('wahlkreisGemeinden', args, () =>
+				getWahlkreisGemeinden(db, args.electionType, args.date)
+			),
+			memo('wahlkreisBezirke', args, () => getWahlkreisBezirke(db, args.electionType, args.date))
+		]);
+		return getWahlkreisMandates(args.date).map((m) => ({
+			...m,
+			rs: gemeinden.get(m.districtId) ?? [],
+			bezirke: bezirke.get(m.districtId) ?? []
+		}));
+	}
+});
+
+// One list's candidates in one Gemeinde (or Stuttgart Wahlbezirk) — the panel's party-row
+// expansion for Gemeinderats-/Kreistagswahl. rs is String: it overflows GraphQL's 32-bit Int.
+r.queryField('candidateResults', {
+	type: [CandidateResultRef],
+	args: {
+		electionType: 'Int',
+		date: 'String',
+		rs: 'String',
+		party: 'String',
+		station: { type: 'String', nullable: true }
+	},
+	resolve: ({ args }) =>
+		memo('candidateResults', args, () =>
+			getCandidateResults(db, {
+				electionType: args.electionType,
+				date: args.date,
+				rs: Number(args.rs),
+				party: args.party,
+				station: args.station ?? undefined
+			})
+		)
+});
+
+r.queryField('searchCandidates', {
+	type: [CandidateHitRef],
+	args: { q: 'String' },
+	resolve: ({ args }) =>
+		args.q.trim().length < 3
+			? []
+			: searchCandidates(db, args.q.slice(0, 100)).then((hits) =>
+					hits.map((hit) => ({ ...hit, rs: String(hit.rs) }))
+				)
+});
+
+// rsList is String, not Int: `rs` values (up to 12 digits) overflow GraphQL's 32-bit Int — mirrors
+// regionBreakdowns'/regionData's own `rs`. Only meaningfully differs from "every Gemeinde" for
+// Regionalwahl (Region Stuttgart only) — see getGemeindenWithData's doc comment.
+r.queryField('eligibleGemeinden', {
+	type: EligibleGemeindenRef,
+	args: {
+		electionType: 'Int',
+		date: 'String'
+	},
+	resolve: ({ args }) =>
+		memo('eligibleGemeinden', args, () =>
+			getGemeindenWithData(db, args.electionType, args.date).then((rsList) => ({
+				rsList: rsList.map(String)
+			}))
+		)
+});
+
+r.queryField('regionData', {
+	type: RegionDataRef,
+	args: {
+		electionType: 'Int',
+		date: 'String',
+		mapMode: 'String',
+		mapInformation: 'String',
+		party: { type: 'String', nullable: true },
+		voteType: { type: 'String', nullable: true },
+		// String, not Int: `rs` values (up to 12 digits) overflow GraphQL's 32-bit Int — mirrors
+		// regionBreakdowns' own `rs` arg. Scopes the colour scale's min/max to what's actually
+		// rendered right now (see MapInformationParams.selectedRsList's doc comment).
+		rs: { type: ['String'], nullable: true }
+	},
+	resolve: ({ args }) => {
+		checkRs(args.rs);
+		return memo('regionData', args, () => resolveRegionData(args));
+	}
+});
+
+r.queryField('regionBreakdowns', {
+	type: [RegionBreakdownRef],
+	args: {
+		electionType: 'Int',
+		date: 'String',
+		mapMode: 'String',
+		// String, not Int: `rs` values (up to 12 digits) overflow GraphQL's 32-bit Int.
+		rs: { type: ['String'], nullable: true },
+		voteType: { type: 'String', nullable: true }
+	},
+	resolve: ({ args }) => {
+		checkRs(args.rs);
+		return memo('regionBreakdowns', args, () =>
+			getRegionBreakdowns(db, {
+				grain: grainOf(args.mapMode as MapMode),
+				rsList: args.rs?.filter((r): r is string => r !== null).map(Number),
+				electionType: args.electionType,
+				date: args.date,
+				voteType: (args.voteType as '0' | '1' | null) ?? undefined
+			}).then((rows) =>
+				rows.map((row) => ({ ...row, postalElsewhere: row.postalElsewhere ?? false }))
 			)
-	}),
-	searchCandidates: t.field({
-		type: [CandidateHitRef],
-		args: { q: t.arg.string({ required: true }) },
-		resolve: (_root, args) =>
-			args.q.trim().length < 3 ? [] : searchCandidates(db, args.q.slice(0, 100))
-	}),
-	// rsList is String, not Int: `rs` values (up to 12 digits) overflow GraphQL's 32-bit Int — mirrors
-	// regionBreakdowns'/regionData's own `rs`. Only meaningfully differs from "every Gemeinde" for
-	// Regionalwahl (Region Stuttgart only) — see getGemeindenWithData's doc comment.
-	eligibleGemeinden: t.field({
-		type: EligibleGemeindenRef,
-		args: {
-			electionType: t.arg.int({ required: true }),
-			date: t.arg.string({ required: true })
-		},
-		resolve: (_root, args) =>
-			memo('eligibleGemeinden', args, () =>
-				getGemeindenWithData(db, args.electionType, args.date).then((rsList) => ({
-					rsList: rsList.map(String)
-				}))
-			)
-	}),
-	regionData: t.field({
-		type: RegionDataRef,
-		args: {
-			electionType: t.arg.int({ required: true }),
-			date: t.arg.string({ required: true }),
-			mapMode: t.arg.string({ required: true }),
-			mapInformation: t.arg.string({ required: true }),
-			party: t.arg.string({ required: false }),
-			voteType: t.arg.string({ required: false }),
-			// String, not Int: `rs` values (up to 12 digits) overflow GraphQL's 32-bit Int — mirrors
-			// regionBreakdowns' own `rs` arg. Scopes the colour scale's min/max to what's actually
-			// rendered right now (see MapInformationParams.selectedRsList's doc comment).
-			rs: t.arg.stringList({ required: false })
-		},
-		resolve: (_root, args) => {
-			checkRs(args.rs);
-			return memo('regionData', args, () => resolveRegionData(args));
-		}
-	}),
-	regionBreakdowns: t.field({
-		type: [RegionBreakdownRef],
-		args: {
-			electionType: t.arg.int({ required: true }),
-			date: t.arg.string({ required: true }),
-			mapMode: t.arg.string({ required: true }),
-			// String, not Int: `rs` values (up to 12 digits) overflow GraphQL's 32-bit Int.
-			rs: t.arg.stringList({ required: false }),
-			voteType: t.arg.string({ required: false })
-		},
-		resolve: (_root, args) => {
-			checkRs(args.rs);
-			return memo('regionBreakdowns', args, () =>
-				getRegionBreakdowns(db, {
-					grain: grainOf(args.mapMode as MapMode),
-					rsList: args.rs?.filter((r): r is string => r !== null).map(Number),
-					electionType: args.electionType,
-					date: args.date,
-					voteType: (args.voteType as '0' | '1' | null) ?? undefined
-				})
-			);
-		}
-	})
-}));
+		);
+	}
+});
 
 interface RegionDataArgs {
 	electionType: number;

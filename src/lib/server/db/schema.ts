@@ -330,8 +330,8 @@ export const electionPsPostalMapping = pgTable(
  *
  * NOTE: deliberately kept as a `unique()` constraint, not converted to `primaryKey()` like its sibling
  * mapping tables — `psId` is genuinely, intentionally nullable here (single-district municipalities
- * have no per-station row), and Postgres primary keys cannot contain NULLs. Not exposed as a Pothos
- * `object()`/`query()` table for this reason; read via manual Drizzle queries instead.
+ * have no per-station row), and Postgres primary keys cannot contain NULLs. Not exposed as a rumble
+ * `implementObject()`/`implementQuery()` table for this reason; read via manual Drizzle queries instead.
  */
 export const electionVoteDistrictMapping = pgTable(
 	'election_vote_district_mapping',
