@@ -100,9 +100,10 @@ export async function getElectedKreistagMembers(db: Db, date: string, log: Logge
 
 		// ponytail: matched by list + name within the Kreis — two namesakes on one list in different
 		// Wahlkreise would both count as elected; match per Wahlkreis page if that ever shows up.
+		// `::text::json`: with a bare `::json` the driver would encode the string as JSON a second time.
 		const [row] = (await db.execute(sql`
 			WITH m AS (
-				SELECT * FROM json_to_recordset(${JSON.stringify(members)}::json)
+				SELECT * FROM json_to_recordset(${JSON.stringify(members)}::text::json)
 					AS m(list text, name text, mandate text)
 			),
 			cand AS (

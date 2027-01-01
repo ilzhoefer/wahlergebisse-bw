@@ -70,7 +70,7 @@ async function load(db: Db, key: string): Promise<CandidatePage | null> {
 			WINDOW w AS (PARTITION BY c.rs, c.election_id, c.party_id ORDER BY c.votes DESC
 				RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)
 		)
-		SELECT l.rs, l.election_type, et.election_description, l.date, l.list_name, l.name,
+		SELECT l.rs, l.election_type, et.election_description, l.date::text AS date, l.list_name, l.name,
 			l.position, l.votes, l.elected, l.list_alphabetical, l.vote_rank, l.list_size, l.list_seats, ci.name AS city
 		FROM lists l
 		JOIN cities ci ON ci.rs = l.rs
@@ -99,7 +99,7 @@ async function load(db: Db, key: string): Promise<CandidatePage | null> {
 	const candidacies: Candidacy[] = [];
 	const kreistag = new Map<string, Candidacy>();
 	for (const r of rows) {
-		const date = String(r.date).slice(0, 10);
+		const date = r.date;
 		if (r.election_type === 5) {
 			// A Kreistag Wahlkreis spans several Gemeinden, each with its own row — sum per Kreis and list.
 			const kreisRs = Number(rsPrefix(Number(r.rs), 4).padEnd(11, '0'));
@@ -182,7 +182,7 @@ async function loadWahlkreisCandidacies(
 			WHERE name_key = ${key} AND election_type IN (2, 3) AND district_id IS NOT NULL
 		),
 		per_person AS (
-			SELECT c.election_type, c.date, c.district_id, c.name_key, min(c.name) AS name,
+			SELECT c.election_type, c.date::text AS date, c.district_id, c.name_key, min(c.name) AS name,
 				min(c.list_name) AS party, sum(c.votes)::int AS votes
 			FROM election_candidate c JOIN mine USING (election_type, date, district_id)
 			GROUP BY 1, 2, 3, 4
@@ -209,7 +209,7 @@ async function loadWahlkreisCandidacies(
 	}[];
 
 	return rows.map((r) => {
-		const date = String(r.date).slice(0, 10);
+		const date = r.date;
 		const wkNames = (
 			r.election_type === 2 ? names.wahlkreisBundestag : names.wahlkreisLandtag
 		) as Record<string, string>;
