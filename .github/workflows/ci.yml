@@ -51,6 +51,7 @@ jobs:
       - name: Start the production build
         run: |
           bun build/index.js > server.log 2>&1 &
+          echo $! > server.pid
           for i in $(seq 1 30); do curl -sf http://localhost:3000/healthz && exit 0; sleep 1; done
           cat server.log; exit 1
         env:
@@ -63,6 +64,12 @@ jobs:
           OPERATOR_EMAIL: ci@example.org
       - run: bun run db:seed
       - run: bun run scripts/smoke.ts http://localhost:3000
+      # Or every deployment waits until Docker kills the old container.
+      - name: The server exits when told to stop
+        run: |
+          kill "$(cat server.pid)"
+          for i in $(seq 1 10); do kill -0 "$(cat server.pid)" 2>/dev/null || exit 0; sleep 0.5; done
+          echo 'Still running 5 seconds after SIGTERM'; exit 1
       - if: failure()
         run: cat server.log
 

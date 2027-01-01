@@ -38,6 +38,9 @@ export const init: ServerInit = async () => {
 		.set({ status: 'error', error: 'interrupted', finishedAt: new Date() })
 		.where(eq(crawlRun.status, 'running'));
 	startScheduler();
+	// The adapter emits this once the last request has ended after SIGTERM/SIGINT. The scheduler's
+	// timer and the database pool would keep the process alive until Docker kills it.
+	if (!dev) process.once('sveltekit:shutdown', () => process.exit(0));
 };
 
 const handleParaglide: Handle = ({ event, resolve }) =>
