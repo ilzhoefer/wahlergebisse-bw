@@ -282,3 +282,21 @@ test('English', async ({ page }) => {
 	await page.getByRole('button', { name: 'DE', exact: true }).click();
 	await expect(page.getByRole('link', { name: 'Über das Projekt' })).toBeVisible();
 });
+
+test('a low window still has room for the results', async ({ page }) => {
+	// Stuttgart has the most above its results: several Wahlkreise with their members.
+	await page.setViewportSize({ width: 1190, height: 620 });
+	await openMap(page, `wahl=2&datum=2025-02-23&gebiet=${STUTTGART.rs}`);
+	await partyRow(page, 'FDP').scrollIntoViewIfNeeded();
+	for (const party of ['CDU', 'GRÜNE', 'SPD', 'AfD', 'FDP'])
+		await expect(partyRow(page, party)).toBeInViewport({ ratio: 1 });
+	const csv = page.getByRole('link', { name: 'CSV', exact: true });
+	await csv.scrollIntoViewIfNeeded();
+	await expect(csv).toBeInViewport({ ratio: 1 });
+
+	// With enough room the end of the panel is there without scrolling.
+	await page.setViewportSize({ width: 1190, height: 1400 });
+	await page.reload();
+	await expect(partyRow(page, 'FDP')).toBeInViewport({ ratio: 1 });
+	await expect(csv).toBeInViewport({ ratio: 1 });
+});
