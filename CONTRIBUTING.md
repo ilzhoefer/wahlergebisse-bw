@@ -14,7 +14,8 @@ Work on a short branch and open a PR against `main`. CI has to pass, and a check
 The title becomes the PR's line in the release notes and the label its section. `skip-changelog` leaves a
 PR out.
 
-Before pushing, run `bun run check`, `bun run lint` and `bun run test`.
+Before pushing, run `bun run check`, `bun run lint` and `bun run test`. CI also runs the end-to-end tests
+(`bun run test:e2e`, see "Tests" in the README); a new feature needs one.
 
 - UI text goes into both `messages/de.json` and `messages/en.json`.
 - Test data must not contain real people's names, use Max or Erika Mustermann.

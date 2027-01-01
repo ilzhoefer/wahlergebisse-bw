@@ -370,7 +370,14 @@
 								{m.daten_preview_cols({ n: String(preview.columns.length) })}
 							</span>
 						</div>
-						<div class="preview-scroll">
+						<!-- It scrolls, so the keyboard must reach it. -->
+						<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+						<div
+							class="preview-scroll"
+							role="region"
+							aria-label={m.daten_preview({ file: preview.name })}
+							tabindex="0"
+						>
 							<table>
 								<thead>
 									<tr>
@@ -798,6 +805,7 @@
 	}
 	.cta-note a {
 		color: var(--map-accent);
+		text-decoration: underline;
 	}
 	.cta-note {
 		font-size: 11.5px;

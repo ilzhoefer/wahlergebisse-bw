@@ -17,7 +17,7 @@
 		pending: '#cfc8ba',
 		in_progress: '#e0b481',
 		done: '#4f7a52',
-		skipped: '#6f6658'
+		skipped: '#6a6154'
 	};
 
 	function statusLabel(status: DisplayStatus): string {

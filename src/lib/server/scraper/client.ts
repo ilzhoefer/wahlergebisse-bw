@@ -1,6 +1,8 @@
 import { cpus } from 'node:os';
 
-const BASE = 'https://wahlergebnisse.komm.one/lb/produktion';
+/** KOMM_ONE_URL points the crawler at the E2E tests' stand-in (e2e/support/fake-komm-one.ts). Plain
+ * `process.env`, because scripts import this module outside Vite. */
+const BASE = process.env.KOMM_ONE_URL || 'https://wahlergebnisse.komm.one/lb/produktion';
 
 /**
  * The crawl is network-bound (waiting on komm.one HTTP responses), not CPU-bound, so extra OS
