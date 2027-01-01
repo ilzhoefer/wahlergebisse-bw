@@ -147,6 +147,33 @@ test.describe('Wahlbezirke on the Gemeinde page', () => {
 		).toContainText([results[0].votesOf('CDU').toLocaleString('de-DE')]);
 	});
 
+	test('are named when pointing at their tick, on every line', async ({ page }) => {
+		await page.goto(`/gemeinde/${BOEBLINGEN.rs}`);
+		const line = (party: string) =>
+			section(page)
+				.locator('.spread')
+				.getByRole('listitem')
+				.filter({ has: page.getByText(party, { exact: true }) })
+				.locator('.line');
+		const best = [...inPerson].sort((a, b) => b.share('CDU') - a.share('CDU'))[0];
+		const scaleEnd = Number(
+			(await line('CDU').locator('svg').getAttribute('viewBox'))!.split(' ')[2]
+		);
+		await expect(async () => {
+			await page.mouse.move(0, 0);
+			const { width, height } = (await line('CDU').boundingBox())!;
+			await line('CDU').hover({
+				position: { x: (best.share('CDU') / scaleEnd) * width, y: height / 2 }
+			});
+			await expect(line('CDU').locator('.tip')).toContainText(best.station.name, { timeout: 500 });
+		}).toPass();
+		for (const { name } of btw.lists)
+			await expect(line(name).locator('.tip')).toContainText(pct(best.share(name)));
+
+		await page.mouse.move(0, 0);
+		await expect(section(page).locator('.tip')).toHaveCount(0);
+	});
+
 	test('go by their short names', async ({ page }) => {
 		// The Landtagswahl 2026 has the Gemeinde's ags in front of each.
 		await page.goto(`/gemeinde/${BOEBLINGEN.rs}`);
@@ -273,7 +300,8 @@ test('sitemap.xml and robots.txt', async ({ request }) => {
 });
 
 test('/api/live tells how complete an election is', async ({ request }) => {
-	const live = await (await request.get('/api/live?wahl=6&datum=2024-06-09')).json();
+	// Not 2024's: admin.spec.ts crawls that again, perhaps right now.
+	const live = await (await request.get('/api/live?wahl=6&datum=2019-05-26')).json();
 	expect(live).toMatchObject({
 		live: false,
 		gemeinden: GEMEINDEN.length,

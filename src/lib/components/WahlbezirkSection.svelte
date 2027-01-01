@@ -21,7 +21,7 @@
 
 	/** The common scale of all lines, up to the next full 10 %. */
 	const scaleEnd = $derived(
-		Math.ceil(Math.max(1, ...summary.spread.map((p) => p.strongest.percent)) / 10) * 10
+		Math.ceil(Math.max(1, ...summary.spread.map((p) => p.shares[p.strongest])) / 10) * 10
 	);
 
 	/** From this many on, ticks are translucent, so that where most Wahlbezirke are is darkest. */
@@ -30,8 +30,9 @@
 	/** One path's strokes don't add up where they overlap, so neighbours go into different paths. */
 	function layers(shares: number[]) {
 		const n = shares.length > DENSE ? LAYERS : 1;
+		const sorted = [...shares].sort((a, b) => a - b);
 		return Array.from({ length: n }, (_, layer) =>
-			shares
+			sorted
 				.filter((_, i) => i % n === layer)
 				.map((v) => `M${v} 0V1`)
 				.join('')
@@ -39,6 +40,27 @@
 	}
 	/** Lets long names like "Affstätter Tal/Lämmleshalde/Kindergarten" wrap after a slash. */
 	const breakable = (name: string) => name.replaceAll('/', '/\u200b');
+
+	type Party = WahlbezirkSummary['spread'][number];
+	/** The Wahlbezirk under the pointer, and the party on whose line it was found. */
+	let picked = $state.raw<{ party: Party; station: number } | null>(null);
+	/** How far (in px) a tick may be from the pointer. */
+	const REACH = 12;
+
+	function pick(e: PointerEvent, party: Party) {
+		const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
+		const distance = (share: number) =>
+			Math.abs(box.left + (share / scaleEnd) * box.width - e.clientX);
+		const distances = party.shares.map(distance);
+		const nearest = Math.min(...distances);
+		picked = nearest > REACH ? null : { party, station: distances.indexOf(nearest) };
+	}
+	/** Others with the same share, whose ticks lie exactly under the picked one. */
+	const hidden = $derived(
+		picked
+			? picked.party.shares.filter((v) => v === picked!.party.shares[picked!.station]).length - 1
+			: 0
+	);
 
 	let open = $state(false);
 	let table = $state.raw<WahlbezirkTable | null>(null);
@@ -111,6 +133,12 @@
 	</th>
 {/snippet}
 
+<svelte:window
+	onpointerdown={(e) => {
+		if (picked && !(e.target as Element).closest?.('.line')) picked = null;
+	}}
+/>
+
 <div class="wahlbezirke">
 	<h3>{m.wahlbezirke_heading()}</h3>
 	{#if summary.spread.length > 0}
@@ -126,24 +154,52 @@
 					<span class="party">{p.name}</span>
 					<span class="end weakest">
 						<span class="sr-only">{m.wahlbezirke_weakest()}: </span>
-						<span class="value">{fmtPct(p.weakest.percent)}</span>
-						<span class="station">{breakable(p.weakest.station)}</span>
+						<span class="value">{fmtPct(p.shares[p.weakest])}</span>
+						<span class="station">{breakable(summary.compared[p.weakest])}</span>
 					</span>
-					<!-- One tick per Wahlbezirk, all parties on the same scale. -->
-					<svg viewBox="0 0 {scaleEnd} 1" preserveAspectRatio="none" aria-hidden="true">
-						{#each layers(p.shares) as d, i (i)}
-							<path
-								{d}
-								class={{ dense: p.shares.length > DENSE }}
-								stroke={p.color ?? '#8c7355'}
-								vector-effect="non-scaling-stroke"
-							/>
-						{/each}
-					</svg>
+					<!-- One tick per Wahlbezirk, all parties on the same scale. The table below has the same
+					     numbers for everyone who can't point at a tick. -->
+					<div
+						class="line"
+						aria-hidden="true"
+						onpointermove={(e) => pick(e, p)}
+						onpointerdown={(e) => pick(e, p)}
+						onpointerleave={(e) => {
+							// A finger has always left again; its tap stays until the next one.
+							if (e.pointerType !== 'touch') picked = null;
+						}}
+					>
+						<svg viewBox="0 0 {scaleEnd} 1" preserveAspectRatio="none">
+							{#each layers(p.shares) as d, i (i)}
+								<path
+									{d}
+									class={{ dense: p.shares.length > DENSE }}
+									stroke={p.color ?? '#8c7355'}
+									vector-effect="non-scaling-stroke"
+								/>
+							{/each}
+						</svg>
+						{#if picked}
+							{const share = $derived(p.shares[picked.station])}
+							{const at = $derived((share / scaleEnd) * 100)}
+							<span class="marker" style="left: {at}%"></span>
+							<!-- Shifted by its own position, so that it never sticks out at either end. -->
+							<span
+								class={['tip', { main: picked.party === p }]}
+								style="left: {at}%; transform: translateX(-{at}%)"
+							>
+								<b>{fmtPct(share)}</b>
+								{#if picked.party === p}
+									{summary.compared[picked.station]}
+									{#if hidden > 0}<span class="more">{m.wahlbezirke_same({ n: hidden })}</span>{/if}
+								{/if}
+							</span>
+						{/if}
+					</div>
 					<span class="end strongest">
 						<span class="sr-only">{m.wahlbezirke_strongest()}: </span>
-						<span class="value">{fmtPct(p.strongest.percent)}</span>
-						<span class="station">{breakable(p.strongest.station)}</span>
+						<span class="value">{fmtPct(p.shares[p.strongest])}</span>
+						<span class="station">{breakable(summary.compared[p.strongest])}</span>
 					</span>
 				</li>
 			{/each}
@@ -282,7 +338,47 @@
 		font-weight: 600;
 		overflow-wrap: anywhere;
 	}
+	.line {
+		position: relative;
+		touch-action: pan-y;
+	}
+	.marker {
+		position: absolute;
+		top: -3px;
+		bottom: -3px;
+		width: 2px;
+		margin-left: -1px;
+		background: var(--map-ink);
+		outline: 1px solid var(--map-bg-surface);
+		pointer-events: none;
+	}
+	.tip {
+		position: absolute;
+		bottom: calc(100% + 4px);
+		z-index: 4;
+		padding: 0 4px;
+		border-radius: 3px;
+		background: var(--map-bg-surface);
+		font-size: 11.5px;
+		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
+		pointer-events: none;
+	}
+	.tip.main {
+		z-index: 5;
+		padding: 3px 9px;
+		border-radius: 5px;
+		background: var(--map-ink);
+		color: var(--map-on-dark);
+		font-size: 12.5px;
+		line-height: 1.35;
+	}
+	.more {
+		display: block;
+		font-size: 11.5px;
+	}
 	.spread svg {
+		display: block;
 		width: 100%;
 		height: 26px;
 		overflow: visible;
@@ -427,8 +523,13 @@
 		.party {
 			grid-area: party;
 		}
-		.spread svg {
+		.line {
 			grid-area: line;
+		}
+		.tip.main {
+			max-width: 100%;
+			width: max-content;
+			white-space: normal;
 		}
 		.spread .weakest {
 			grid-area: weakest;

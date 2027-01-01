@@ -27,22 +27,20 @@ export interface WahlbezirkTable {
 	stations: Wahlbezirk[];
 }
 
-interface Extreme {
-	station: string;
-	percent: number;
-}
-
 export interface WahlbezirkSummary {
 	total: number;
 	postal: number;
-	/** Largest party first; empty with too few Wahlbezirke to compare. */
+	/** Names of the Wahlbezirke `spread` compares. */
+	compared: string[];
+	/** Largest party first, with its share in each of `compared` in % to one decimal; empty with too
+	 * few Wahlbezirke to compare. */
 	spread: {
 		name: string;
 		color: string | null;
-		weakest: Extreme;
-		strongest: Extreme;
-		/** The share in every compared Wahlbezirk, in % to one decimal, ascending. */
 		shares: number[];
+		/** Indexes into `compared`. */
+		weakest: number;
+		strongest: number;
 	}[];
 }
 
@@ -168,22 +166,21 @@ async function load(
 export function summarize({ parties, stations }: WahlbezirkTable): WahlbezirkSummary {
 	// Postal votes can't be assigned to one Wahlbezirk, and differ from the others everywhere.
 	const comparable = stations.filter((s) => !s.postal && s.ballots >= SPREAD_MIN_BALLOTS);
+	const enough = comparable.length >= SPREAD_MIN_STATIONS;
 	return {
 		total: stations.length,
 		postal: stations.filter((s) => s.postal).length,
-		spread:
-			comparable.length < SPREAD_MIN_STATIONS
-				? []
-				: parties.map((p, i) => {
-						const shares = comparable
-							.map((s) => ({ station: s.name, percent: (s.partyVotes[i] / s.votes) * 100 }))
-							.sort((a, b) => a.percent - b.percent);
-						return {
-							...p,
-							weakest: shares[0],
-							strongest: shares.at(-1)!,
-							shares: shares.map((s) => Math.round(s.percent * 10) / 10)
-						};
-					})
+		compared: enough ? comparable.map((s) => s.name) : [],
+		spread: !enough
+			? []
+			: parties.map((p, i) => {
+					const exact = comparable.map((s) => (s.partyVotes[i] / s.votes) * 100);
+					return {
+						...p,
+						shares: exact.map((v) => Math.round(v * 10) / 10),
+						weakest: exact.indexOf(Math.min(...exact)),
+						strongest: exact.indexOf(Math.max(...exact))
+					};
+				})
 	};
 }

@@ -460,6 +460,7 @@
 	"wahlbezirke_spread_note": "Wie unterschiedlich die Wahlbezirke gewählt haben: Jeder Strich ist ein Wahlbezirk. Ohne Briefwahl und ohne Wahlbezirke mit weniger als {n} gültigen Stimmzetteln.",
 	"wahlbezirke_weakest": "Am schwächsten",
 	"wahlbezirke_strongest": "Am stärksten",
+	"wahlbezirke_same": "und {n} weitere mit diesem Anteil",
 	"wahlbezirke_show": "Alle {n} Wahlbezirke anzeigen",
 	"wahlbezirke_show_postal": "Alle {n} Wahlbezirke anzeigen (davon {postal} Briefwahl)",
 	"wahlbezirke_hide": "Wahlbezirke ausblenden",

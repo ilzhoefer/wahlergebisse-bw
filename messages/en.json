@@ -460,6 +460,7 @@
 	"wahlbezirke_spread_note": "How differently the polling districts voted: each tick is one district. Without postal votes and districts with fewer than {n} valid ballots.",
 	"wahlbezirke_weakest": "Weakest",
 	"wahlbezirke_strongest": "Strongest",
+	"wahlbezirke_same": "and {n} more with this share",
 	"wahlbezirke_show": "Show all {n} polling districts",
 	"wahlbezirke_show_postal": "Show all {n} polling districts ({postal} of them postal)",
 	"wahlbezirke_hide": "Hide polling districts",
