@@ -73,11 +73,14 @@ test.describe('logged in', () => {
 		await expect(partyRow(page, 'CDU')).toContainText(pct(totals(europa, GEMEINDEN).share('CDU')));
 	});
 
-	test('crawling again still counts the Gemeinden with results as done', async ({ page }) => {
-		for (const [type, label] of [
-			[EUROPA, 'Europawahl'],
-			[GEMEINDERAT, 'Gemeinderatswahl']
-		] as const) {
+	for (const [type, label] of [
+		[EUROPA, 'Europawahl'],
+		[GEMEINDERAT, 'Gemeinderatswahl']
+	] as const)
+		test(`crawling a ${label} again still counts the Gemeinden with results as done`, async ({
+			page
+		}) => {
+			test.slow(); // A whole crawl.
 			await page.goto('/admin');
 			await page.getByLabel('Wahlart').selectOption({ label });
 			await page.getByLabel('Wahldatum').selectOption('2024-06-09');
@@ -85,8 +88,7 @@ test.describe('logged in', () => {
 			await expect(page.getByRole('button', { name: 'Crawl läuft …' })).toBeVisible();
 			await expect(page.getByText(/abgeschlossen in/)).toBeVisible({ timeout: 30_000 });
 			await expectOutcome(page, electionOf(type, '2024-06-09').gemeinden.length);
-		}
-	});
+		});
 
 	test('a full reload asks first', async ({ page }) => {
 		await page.goto('/admin');
