@@ -370,7 +370,8 @@
 								{m.daten_preview_cols({ n: String(preview.columns.length) })}
 							</span>
 						</div>
-						<!-- svelte-ignore a11y_no_noninteractive_tabindex -- scrollable, so the keyboard must reach it -->
+						<!-- It scrolls, so the keyboard must reach it. -->
+						<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 						<div
 							class="preview-scroll"
 							role="region"
