@@ -118,7 +118,7 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U ci" --health-interval 5s --health-timeout 5s --health-retries 10
     env:
-      DATABASE_URL: postgres://ci:ci@localhost:5432/ci
+      E2E_DATABASE_URL: postgres://ci:ci@localhost:5432/upgrade_e2e
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
