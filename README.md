@@ -169,13 +169,9 @@ by hand. Internal domain vocabulary used as API/query values (e.g. `MapMode`/`Ma
 literals like `"Kreis"`, `"Hochburg"`) stays German throughout the codebase; only the _displayed_
 labels are translated (see `mapModeLabel`/`visualModeLabel` in `src/routes/+page.svelte`).
 
-> **Known issue:** drizzle-orm and drizzle-kit are pinned to a `1.0.0-rc.*` pre-release because
-> `rumble` depends on Drizzle v1's relations API. drizzle-kit's bundled CLI currently fails under Bun
-> with `Could not resolve: "node:sqlite"`: it eagerly imports a dialect we don't use, and Bun 1.3.9
-> doesn't implement that built-in. Until a newer drizzle-kit RC or Bun release fixes this, run
-> `db:generate`/`db:migrate`/`db:push`/`db:studio` with **Node ≥ 22.5** instead of Bun, e.g.
-> `node node_modules/drizzle-kit/bin.cjs generate`. The app itself runs fine on Bun; only the
-> drizzle-kit CLI is affected.
+> **Pinned pre-release:** drizzle-orm and drizzle-kit are pinned to the same `1.0.0-rc.*` version because
+> `rumble` depends on Drizzle v1's relations API. Upgrade the two together: drizzle-kit refuses an older
+> drizzle-orm, and a new RC may need `drizzle-kit up` to convert the snapshots in `drizzle/`.
 
 ## Building
 
