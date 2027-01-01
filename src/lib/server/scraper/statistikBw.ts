@@ -18,6 +18,9 @@ import { parseOpenDataCsv } from './kreisOpenData';
 type Db = typeof DbType;
 type CsvRow = Record<string, string>;
 
+/** Overridden only by the E2E tests, like KOMM_ONE_URL in ./client. */
+const BASE = process.env.STATISTIK_BW_URL || 'https://wahlen.statistik-bw.de';
+
 /**
  * Landtagswahlen komm.one no longer serves through the votemanager API (from 2026 on it's a separate
  * static presentation per Kreiswahlleitung, with no index — see the 2026 API investigation). The
@@ -29,11 +32,10 @@ export const SOURCES: Record<
 	{ csv: string; elected: string; wahlkreisPage: (nr: string) => string }
 > = {
 	'2026-03-08': {
-		csv: 'https://wahlen.statistik-bw.de/ltw26/ltw26-ergebnisse.csv',
+		csv: `${BASE}/ltw26/ltw26-ergebnisse.csv`,
 		/** Elected members (Windows-1252), for scripts/prepare-landtag-mandates.ts. */
-		elected: 'https://wahlen.statistik-bw.de/ltw26/ltw26-gewaehlte.csv',
-		wahlkreisPage: (nr) =>
-			`https://wahlen.statistik-bw.de/ltw26/ergebnispraesentation_wahlkreis_${nr}.html`
+		elected: `${BASE}/ltw26/ltw26-gewaehlte.csv`,
+		wahlkreisPage: (nr) => `${BASE}/ltw26/ergebnispraesentation_wahlkreis_${nr}.html`
 	}
 };
 

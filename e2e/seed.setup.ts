@@ -18,8 +18,10 @@ setup('fill the database', async ({ page }) => {
 	await page.getByLabel('Passwort').fill(PASSWORD);
 	await page.getByRole('button', { name: 'Anmelden' }).click();
 	await expect(page).toHaveURL('/admin');
-	// Otherwise the crawls below would ask the real komm.one for thousands of pages.
-	expect(await (await page.request.get('/admin')).text()).toContain(KOMM_ONE_URL);
+	// Otherwise the crawls below would ask the real websites for thousands of pages.
+	const admin = await (await page.request.get('/admin')).text();
+	expect(admin).toContain(KOMM_ONE_URL);
+	expect(admin).toContain(`${KOMM_ONE_URL}/ltw26/`);
 	await page.context().storageState({ path: ADMIN_STATE });
 
 	for (const e of SEEDED) {

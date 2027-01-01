@@ -25,6 +25,7 @@ const app = spawn('bun', ['build/index.js'], {
 		NODE_ENV: 'production',
 		DATABASE_URL,
 		KOMM_ONE_URL,
+		STATISTIK_BW_URL: KOMM_ONE_URL,
 		ORIGIN,
 		PORT,
 		ADMIN_PASSWORD: PASSWORD,

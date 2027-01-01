@@ -13,11 +13,11 @@ import { expect, test } from './support/test.ts';
 
 const gr24 = electionOf(GEMEINDERAT, '2024-06-09');
 
-/** Opens the export page with the Gemeinderatswahl 2024 and Böblingen chosen. */
-async function choose(page: Page, kinds: string[]) {
+/** Opens the export page with an election and Böblingen chosen. */
+async function choose(page: Page, kinds: string[], election = 'Gemeinderatswahl 09.06.2024') {
 	await page.goto('/daten');
 	await expect(async () => {
-		await page.locator('.election select').selectOption({ label: 'Gemeinderatswahl 09.06.2024' });
+		await page.locator('.election select').selectOption({ label: election });
 		await page.getByRole('searchbox').fill('Böblingen, Stadt');
 		await expect(page.locator('label.gemeinde')).toHaveCount(1, { timeout: 500 });
 	}).toPass();
@@ -75,6 +75,12 @@ for (const { kind, file, rows, contains } of [
 		expect(body.join('\n')).toContain(contains);
 	});
 }
+
+test('addresses from the html5 export', async ({ page }) => {
+	await choose(page, ['metaPs'], 'Landtagswahl 14.03.2021');
+	const text = (await download(page)).data.toString();
+	expect(text.match(/Musterweg 2, 12345 Böblingen/g)).toHaveLength(3);
+});
 
 test('results per candidate', async ({ page }) => {
 	await choose(page, ['ps']);

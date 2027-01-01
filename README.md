@@ -183,8 +183,10 @@ The end-to-end tests need the development database server (`docker compose up -d
 `E2E_DATABASE_URL`) and once `bunx playwright install chromium`. `bunx playwright test map --ui` runs one
 file with a viewer (after `bun run build`).
 
-Not covered: the imports from Statistik-BW and from other counting software (`statistikBw.ts`,
-`html5OpenData.ts`). `scripts/check-html5-opendata.ts` checks the latter against the live sites.
+The two Landtagswahlen stand for the other sources: 2021 comes from the static export of the counting
+software (`html5OpenData.ts`), 2026 from the Statistisches Landesamt (`statistikBw.ts`), both served by
+`e2e/support/fake-landtag.ts`. Whether the real sites still look like that, only a real crawl shows;
+`scripts/check-html5-opendata.ts` checks the former.
 
 ## Building
 
