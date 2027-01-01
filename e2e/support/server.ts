@@ -1,5 +1,5 @@
 /**
- * Empties the E2E database and starts the production build on it. The build applies the migrations
+ * Empties the E2E database (unless E2E_KEEP_DATABASE is set) and starts the production build on it. The build applies the migrations
  * itself. Needs `bun run build` first.
  */
 import { spawn } from 'node:child_process';
@@ -12,11 +12,14 @@ const name = url.pathname.slice(1);
 if (!/^\w*e2e$/.test(name))
 	throw new Error(`E2E_DATABASE_URL must name a database ending in "e2e"`);
 
-url.pathname = '/postgres';
-const sql = postgres(url.href, { max: 1, onnotice: () => {} });
-await sql.unsafe(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
-await sql.unsafe(`CREATE DATABASE "${name}"`);
-await sql.end();
+// scripts/migration-upgrade.sh starts this version on what the previous release left behind.
+if (!process.env.E2E_KEEP_DATABASE) {
+	url.pathname = '/postgres';
+	const sql = postgres(url.href, { max: 1, onnotice: () => {} });
+	await sql.unsafe(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
+	await sql.unsafe(`CREATE DATABASE "${name}"`);
+	await sql.end();
+}
 
 const app = spawn('bun', ['build/index.js'], {
 	stdio: 'inherit',
