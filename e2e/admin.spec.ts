@@ -1,6 +1,16 @@
-import { EUROPA, GEMEINDEN, electionOf, totals } from './support/data.ts';
+import type { Page } from '@playwright/test';
+import { EUROPA, GEMEINDEN, GEMEINDERAT, electionOf, totals } from './support/data.ts';
 import { ADMIN_STATE, PASSWORD } from './support/env.ts';
 import { expect, openMap, partyRow, pct, test } from './support/test.ts';
+
+/** The map's legend once a crawl has ended; the other Gemeinden of the database have no election. */
+async function expectOutcome(page: Page, done: number) {
+	const count = (status: string) =>
+		page.locator('.legend .row', { hasText: status }).locator('.count');
+	await expect(count('Fertig')).toHaveText(String(done));
+	await expect(count('Übersprungen')).not.toHaveText('0');
+	await expect(count('In Bearbeitung')).toHaveText('0');
+}
 
 test.describe('without a session', () => {
 	test('every admin page leads to the login', async ({ page, request }) => {
@@ -54,10 +64,31 @@ test.describe('logged in', () => {
 		await page.getByRole('button', { name: 'Crawl starten' }).click();
 		await expect(page.getByText(/abgeschlossen in/)).toBeVisible({ timeout: 30_000 });
 		await expect(page.locator('.log')).toContainText('Crawl abgeschlossen');
+		// Only councils have seats to look up.
+		await expect(page.locator('.log')).toContainText('Keine Sitzdaten bei dieser Wahlart');
+		await expect(page.locator('.log')).not.toContainText('gewählte Mitglieder abrufen');
+		await expectOutcome(page, europa.gemeinden.length);
 
 		await openMap(page, 'wahl=1&datum=2024-06-09');
 		await expect(partyRow(page, 'CDU')).toContainText(pct(totals(europa, GEMEINDEN).share('CDU')));
 	});
+
+	for (const [type, label] of [
+		[EUROPA, 'Europawahl'],
+		[GEMEINDERAT, 'Gemeinderatswahl']
+	] as const)
+		test(`crawling a ${label} again still counts the Gemeinden with results as done`, async ({
+			page
+		}) => {
+			test.slow(); // A whole crawl.
+			await page.goto('/admin');
+			await page.getByLabel('Wahlart').selectOption({ label });
+			await page.getByLabel('Wahldatum').selectOption('2024-06-09');
+			await page.getByRole('button', { name: /^(Erneut abrufen|Crawl starten)$/ }).click();
+			await expect(page.getByRole('button', { name: 'Crawl läuft …' })).toBeVisible();
+			await expect(page.getByText(/abgeschlossen in/)).toBeVisible({ timeout: 30_000 });
+			await expectOutcome(page, electionOf(type, '2024-06-09').gemeinden.length);
+		});
 
 	test('a full reload asks first', async ({ page }) => {
 		await page.goto('/admin');

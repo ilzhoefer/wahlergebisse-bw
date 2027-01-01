@@ -1,6 +1,6 @@
-import { eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
-import { crawlRun } from '#lib/server/db/schema.ts';
+import { crawlRun, electionResult, elections } from '#lib/server/db/schema.ts';
 import { runCrawl } from '#lib/server/scraper/runCrawl.ts';
 import {
 	mergeProgressTick,
@@ -31,7 +31,7 @@ export interface CrawlState {
 	finishedAt: string | null;
 	progress: ProgressState;
 	/** `rs -> CityStatus`, for the admin map view: the current step's while running (see
-	 * `createCityStatusTracker`), the whole run's once it has ended (see `runStatus` below). */
+	 * `createCityStatusTracker`), the whole run's once it has ended (see `outcomes` below). */
 	cityStatus: Record<number, CityStatus>;
 }
 
@@ -58,6 +58,25 @@ export function getCurrentState(): CrawlState | null {
 export function subscribeToCrawl(callback: (state: CrawlState) => void): () => void {
 	subscribers.add(callback);
 	return () => subscribers.delete(callback);
+}
+
+/** Each Gemeinde's outcome once a run has ended: done if its results are stored, whichever step or
+ * earlier run they came from, skipped if the run found none. */
+async function outcomes(date: string, electionTypeId: number, visited: Set<number>) {
+	const withResults = await db
+		.selectDistinct({ rs: elections.rs })
+		.from(elections)
+		.where(
+			and(
+				eq(elections.date, date),
+				eq(elections.electionType, electionTypeId),
+				sql`exists (select 1 from ${electionResult} where ${electionResult.electionId} = ${elections.electionId} and ${electionResult.rs} = ${elections.rs})`
+			)
+		);
+	const status: Record<number, CityStatus> = {};
+	for (const rs of visited) status[rs] = 'skipped';
+	for (const { rs } of withResults) status[rs] = 'done';
+	return status;
 }
 
 export function isCrawlRunning(): boolean {
@@ -97,9 +116,9 @@ export async function startCrawl(params: {
 	}
 
 	const cityStatusTracker = createCityStatusTracker();
-	// The tracker starts over with every step; this keeps each Gemeinde's outcome across the whole run
-	// (skipped in any step stays skipped) — persisted at the end so the map survives a reload.
-	const runStatus: Record<number, CityStatus> = {};
+	// The tracker starts over with every step; the whole run's outcome is worked out at the end, and
+	// persisted so the map survives a reload.
+	const visited = new Set<number>();
 	current = {
 		runId: row.id,
 		date: params.date,
@@ -132,11 +151,7 @@ export async function startCrawl(params: {
 		if (progress) {
 			current.progress = mergeProgressTick(current.progress, progress);
 			cityStatusTracker.apply(progress);
-			if (progress.level === 'city' && progress.rs !== undefined) {
-				if (progress.cityStatus === 'skipped') runStatus[progress.rs] = 'skipped';
-				else if (progress.cityStatus === 'done' && runStatus[progress.rs] !== 'skipped')
-					runStatus[progress.rs] = 'done';
-			}
+			if (progress.level === 'city' && progress.rs !== undefined) visited.add(progress.rs);
 		}
 		notify();
 	};
@@ -155,6 +170,7 @@ export async function startCrawl(params: {
 				log
 			);
 			cityStatusTracker.finish();
+			const runStatus = await outcomes(params.date, params.electionTypeId, visited);
 			const finishedAt = new Date();
 			if (current?.runId === row.id) {
 				current.status = 'done';
@@ -167,6 +183,9 @@ export async function startCrawl(params: {
 				.where(eq(crawlRun.id, row.id));
 		} catch (err) {
 			cityStatusTracker.finish();
+			const runStatus = await outcomes(params.date, params.electionTypeId, visited).catch(
+				() => ({})
+			);
 			const message = err instanceof Error ? err.message : String(err);
 			const finishedAt = new Date();
 			if (current?.runId === row.id) {
