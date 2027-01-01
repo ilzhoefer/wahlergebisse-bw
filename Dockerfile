@@ -7,8 +7,8 @@ RUN bun install --frozen-lockfile
 COPY . .
 RUN bun run build
 
-# Vite/Rollup doesn't bundle every server dependency into build/ (graphql-yoga in particular resolves
-# some of its internals via runtime module resolution) — the runtime image needs a real node_modules,
+# Vite/Rollup doesn't bundle every server dependency into build/ (rumble in particular loads its wasm
+# engine from its own package folder) — the runtime image needs a real node_modules,
 # installed separately here so it only contains production dependencies, not the build stage's devDeps.
 FROM oven/bun:1 AS prod-deps
 WORKDIR /app

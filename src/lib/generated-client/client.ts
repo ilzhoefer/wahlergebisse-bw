@@ -4,225 +4,232 @@
 // biome-ignore-all lint: This file is auto-generated
 // biome-ignore-all assist: This file is auto-generated
 // biome-ignore-all syntax: This file is auto-generated
-import { Client, fetchExchange } from '@urql/core';
+import { Client as UrqlClient, fetchExchange } from '@urql/core';
 import { cacheExchange } from '@urql/exchange-graphcache';
-import { nativeDateExchange } from '@m1212e/rumble/client';
-import { schema } from './schema';
-import { makeLiveQuery, makeMutation, makeSubscription, makeQuery } from '@m1212e/rumble/client';
+import { schema } from './schema.js';
+import {
+	makeMutation,
+	makeSubscription,
+	makeQuery,
+	ResettableClient,
+	rumbleExchange
+} from '@m1212e/rumble/client';
 
-export type BigInt = unknown;
+/**
+ * A postal address, modeled after the OIDC `address` claim and schema.org's PostalAddress.
+ */
+export type Address = {
+	streetAddress: String | null;
+	locality: String | null;
+	region: String | null;
+	postalCode: String | null;
+	countryCode: String | null;
+};
+
+export type String = string;
+
+/**
+ * Input counterpart of Address, validated and normalized with Google's libaddressinput metadata (offline). countryCode and streetAddress are required, the other fields depend on the country.
+ */
+export type AddressInput = {
+	streetAddress: String;
+	locality?: String | null | undefined;
+	region?: String | null | undefined;
+	postalCode?: String | null | undefined;
+	countryCode: String;
+};
+
+/**
+ * A 64 bit integer: a number, or text beyond 2^53 where JavaScript would round it. Arguments take both.
+ */
+export type BigInt = number | bigint;
 
 export type BigIntWhereInputArgument = {
-	AND?: BigIntWhereInputArgument[] | undefined;
-	NOT?: BigIntWhereInputArgument | null | undefined;
-	OR?: BigIntWhereInputArgument[] | undefined;
-	eq?: BigInt | null | undefined;
-	gt?: BigInt | null | undefined;
-	gte?: BigInt | null | undefined;
-	in?: BigInt[] | undefined;
-	isNotNull?: Boolean | null | undefined;
+	eq?: BigInt | bigint | null | undefined;
+	ne?: BigInt | bigint | null | undefined;
+	in?: (BigInt | bigint)[] | null | undefined;
+	notIn?: (BigInt | bigint)[] | null | undefined;
 	isNull?: Boolean | null | undefined;
-	lt?: BigInt | null | undefined;
-	lte?: BigInt | null | undefined;
-	ne?: BigInt | null | undefined;
-	notIn?: BigInt[] | undefined;
+	isNotNull?: Boolean | null | undefined;
+	gt?: BigInt | bigint | null | undefined;
+	gte?: BigInt | bigint | null | undefined;
+	lt?: BigInt | bigint | null | undefined;
+	lte?: BigInt | bigint | null | undefined;
+	AND?: BigIntWhereInputArgument[] | null | undefined;
+	OR?: BigIntWhereInputArgument[] | null | undefined;
+	NOT?: BigIntWhereInputArgument | null | undefined;
 };
 
 export type Boolean = boolean;
 
 export type BooleanWhereInputArgument = {
-	AND?: BooleanWhereInputArgument[] | undefined;
-	NOT?: BooleanWhereInputArgument | null | undefined;
-	OR?: BooleanWhereInputArgument[] | undefined;
-	arrayContained?: Boolean[] | undefined;
-	arrayContains?: Boolean[] | undefined;
-	arrayOverlaps?: Boolean[] | undefined;
 	eq?: Boolean | null | undefined;
-	in?: Boolean[] | undefined;
-	isNotNull?: Boolean | null | undefined;
-	isNull?: Boolean | null | undefined;
 	ne?: Boolean | null | undefined;
-	notIn?: Boolean[] | undefined;
+	in?: Boolean[] | null | undefined;
+	notIn?: Boolean[] | null | undefined;
+	isNull?: Boolean | null | undefined;
+	isNotNull?: Boolean | null | undefined;
+	AND?: BooleanWhereInputArgument[] | null | undefined;
+	OR?: BooleanWhereInputArgument[] | null | undefined;
+	NOT?: BooleanWhereInputArgument | null | undefined;
 };
 
-export type Bytes = unknown;
-
 export type CandidateHit = {
-	date: String;
-	electionType: Int;
 	name: String;
 	party: String | null;
 	rs: String;
+	electionType: Int;
+	date: String;
 };
+
+export type Int = number;
 
 export type CandidateResult = {
-	elected: Boolean;
 	name: String;
 	votes: Float;
+	elected: Boolean;
 };
 
+export type Float = number;
+
+/**
+ * A point in time, ISO 8601 text
+ */
 export type DateTime = Date;
 
 export type DateTimeWhereInputArgument = {
-	AND?: DateTimeWhereInputArgument[] | undefined;
-	NOT?: DateTimeWhereInputArgument | null | undefined;
-	OR?: DateTimeWhereInputArgument[] | undefined;
-	arrayContained?: DateTime[] | undefined;
-	arrayContains?: DateTime[] | undefined;
-	arrayOverlaps?: DateTime[] | undefined;
 	eq?: DateTime | null | undefined;
+	ne?: DateTime | null | undefined;
+	in?: DateTime[] | null | undefined;
+	notIn?: DateTime[] | null | undefined;
+	isNull?: Boolean | null | undefined;
+	isNotNull?: Boolean | null | undefined;
 	gt?: DateTime | null | undefined;
 	gte?: DateTime | null | undefined;
-	in?: DateTime[] | undefined;
-	isNotNull?: Boolean | null | undefined;
-	isNull?: Boolean | null | undefined;
 	lt?: DateTime | null | undefined;
 	lte?: DateTime | null | undefined;
-	ne?: DateTime | null | undefined;
-	notIn?: DateTime[] | undefined;
+	AND?: DateTimeWhereInputArgument[] | null | undefined;
+	OR?: DateTimeWhereInputArgument[] | null | undefined;
+	NOT?: DateTimeWhereInputArgument | null | undefined;
 };
 
 export type DateWhereInputArgument = {
-	AND?: DateWhereInputArgument[] | undefined;
-	NOT?: DateWhereInputArgument | null | undefined;
-	OR?: DateWhereInputArgument[] | undefined;
-	arrayContained?: Date[] | undefined;
-	arrayContains?: Date[] | undefined;
-	arrayOverlaps?: Date[] | undefined;
 	eq?: Date | null | undefined;
+	ne?: Date | null | undefined;
+	in?: Date[] | null | undefined;
+	notIn?: Date[] | null | undefined;
+	isNull?: Boolean | null | undefined;
+	isNotNull?: Boolean | null | undefined;
 	gt?: Date | null | undefined;
 	gte?: Date | null | undefined;
-	ilike?: String | null | undefined;
-	in?: Date[] | undefined;
-	isNotNull?: Boolean | null | undefined;
-	isNull?: Boolean | null | undefined;
-	like?: String | null | undefined;
 	lt?: Date | null | undefined;
 	lte?: Date | null | undefined;
-	ne?: Date | null | undefined;
-	notIlike?: String | null | undefined;
-	notIn?: Date[] | undefined;
-	notLike?: String | null | undefined;
+	AND?: DateWhereInputArgument[] | null | undefined;
+	OR?: DateWhereInputArgument[] | null | undefined;
+	NOT?: DateWhereInputArgument | null | undefined;
+};
+
+/**
+ * A decimal number as text, e.g. "19.99", with every digit it has. Arguments also take numbers, which clients may have rounded.
+ */
+export type Decimal = string;
+
+export type DecimalWhereInputArgument = {
+	eq?: Decimal | number | null | undefined;
+	ne?: Decimal | number | null | undefined;
+	in?: (Decimal | number)[] | null | undefined;
+	notIn?: (Decimal | number)[] | null | undefined;
+	isNull?: Boolean | null | undefined;
+	isNotNull?: Boolean | null | undefined;
+	gt?: Decimal | number | null | undefined;
+	gte?: Decimal | number | null | undefined;
+	lt?: Decimal | number | null | undefined;
+	lte?: Decimal | number | null | undefined;
+	AND?: DecimalWhereInputArgument[] | null | undefined;
+	OR?: DecimalWhereInputArgument[] | null | undefined;
+	NOT?: DecimalWhereInputArgument | null | undefined;
 };
 
 export type ElectionDate = {
-	date: String | null;
 	electionType: Int | null;
+	date: String | null;
 };
 
 export type ElectionTypeOption = {
-	electionDescription: String | null;
 	electionType: Int;
+	electionDescription: String | null;
 };
 
 export type EligibleGemeinden = {
 	rsList: String[];
 };
 
-export type Float = number;
+/**
+ * An email address as the HTML standard defines it (https://html.spec.whatwg.org/multipage/input.html#valid-e-mail-address). Lowercased.
+ */
+export type EmailAddress = string;
 
 export type FloatWhereInputArgument = {
-	AND?: FloatWhereInputArgument[] | undefined;
-	NOT?: FloatWhereInputArgument | null | undefined;
-	OR?: FloatWhereInputArgument[] | undefined;
-	arrayContained?: Float[] | undefined;
-	arrayContains?: Float[] | undefined;
-	arrayOverlaps?: Float[] | undefined;
 	eq?: Float | null | undefined;
+	ne?: Float | null | undefined;
+	in?: Float[] | null | undefined;
+	notIn?: Float[] | null | undefined;
+	isNull?: Boolean | null | undefined;
+	isNotNull?: Boolean | null | undefined;
 	gt?: Float | null | undefined;
 	gte?: Float | null | undefined;
-	ilike?: String | null | undefined;
-	in?: Float[] | undefined;
-	isNotNull?: Boolean | null | undefined;
-	isNull?: Boolean | null | undefined;
-	like?: String | null | undefined;
 	lt?: Float | null | undefined;
 	lte?: Float | null | undefined;
-	ne?: Float | null | undefined;
-	notIlike?: String | null | undefined;
-	notIn?: Float[] | undefined;
-	notLike?: String | null | undefined;
+	AND?: FloatWhereInputArgument[] | null | undefined;
+	OR?: FloatWhereInputArgument[] | null | undefined;
+	NOT?: FloatWhereInputArgument | null | undefined;
 };
-
-export type ID = string;
-
-export type IDWhereInputArgument = {
-	AND?: IDWhereInputArgument[] | undefined;
-	NOT?: IDWhereInputArgument | null | undefined;
-	OR?: IDWhereInputArgument[] | undefined;
-	arrayContained?: ID[] | undefined;
-	arrayContains?: ID[] | undefined;
-	arrayOverlaps?: ID[] | undefined;
-	eq?: ID | null | undefined;
-	gt?: ID | null | undefined;
-	gte?: ID | null | undefined;
-	ilike?: String | null | undefined;
-	in?: ID[] | undefined;
-	isNotNull?: Boolean | null | undefined;
-	isNull?: Boolean | null | undefined;
-	like?: String | null | undefined;
-	lt?: ID | null | undefined;
-	lte?: ID | null | undefined;
-	ne?: ID | null | undefined;
-	notIlike?: String | null | undefined;
-	notIn?: ID[] | undefined;
-	notLike?: String | null | undefined;
-};
-
-export type Int = number;
 
 export type IntWhereInputArgument = {
-	AND?: IntWhereInputArgument[] | undefined;
-	NOT?: IntWhereInputArgument | null | undefined;
-	OR?: IntWhereInputArgument[] | undefined;
-	arrayContained?: Int[] | undefined;
-	arrayContains?: Int[] | undefined;
-	arrayOverlaps?: Int[] | undefined;
 	eq?: Int | null | undefined;
+	ne?: Int | null | undefined;
+	in?: Int[] | null | undefined;
+	notIn?: Int[] | null | undefined;
+	isNull?: Boolean | null | undefined;
+	isNotNull?: Boolean | null | undefined;
 	gt?: Int | null | undefined;
 	gte?: Int | null | undefined;
-	ilike?: String | null | undefined;
-	in?: Int[] | undefined;
-	isNotNull?: Boolean | null | undefined;
-	isNull?: Boolean | null | undefined;
-	like?: String | null | undefined;
 	lt?: Int | null | undefined;
 	lte?: Int | null | undefined;
-	ne?: Int | null | undefined;
-	notIlike?: String | null | undefined;
-	notIn?: Int[] | undefined;
-	notLike?: String | null | undefined;
+	AND?: IntWhereInputArgument[] | null | undefined;
+	OR?: IntWhereInputArgument[] | null | undefined;
+	NOT?: IntWhereInputArgument | null | undefined;
 };
 
+/**
+ * Any JSON value
+ */
 export type JSON = any;
 
 export type JSONWhereInputArgument = {
-	AND?: JSONWhereInputArgument[] | undefined;
-	NOT?: JSONWhereInputArgument | null | undefined;
-	OR?: JSONWhereInputArgument[] | undefined;
-	arrayContained?: JSON[] | undefined;
-	arrayContains?: JSON[] | undefined;
-	arrayOverlaps?: JSON[] | undefined;
 	eq?: JSON | null | undefined;
-	in?: JSON[] | undefined;
-	isNotNull?: Boolean | null | undefined;
-	isNull?: Boolean | null | undefined;
 	ne?: JSON | null | undefined;
-	notIn?: JSON[] | undefined;
+	in?: JSON[] | null | undefined;
+	notIn?: JSON[] | null | undefined;
+	isNull?: Boolean | null | undefined;
+	isNotNull?: Boolean | null | undefined;
+	AND?: JSONWhereInputArgument[] | null | undefined;
+	OR?: JSONWhereInputArgument[] | null | undefined;
+	NOT?: JSONWhereInputArgument | null | undefined;
 };
 
 export type Legend = {
-	color: String | null;
-	entries: () => LegendEntry[];
-	max: Float | null;
-	min: Float | null;
-	partyName: String | null;
 	type: String;
+	min: Float | null;
+	max: Float | null;
+	partyName: String | null;
+	color: String | null;
+	entries: () => LegendEntry[] | null;
 };
 
 export type LegendEntry = {
-	color: String;
 	name: String;
+	color: String;
 };
 
 export type MandateDirect = {
@@ -233,9 +240,9 @@ export type MandateDirect = {
 };
 
 export type MandateList = {
-	listPlace: Int | null;
 	name: String;
 	party: String;
+	listPlace: Int | null;
 };
 
 export type MapModes = {
@@ -248,141 +255,143 @@ export type PartyOption = {
 	partyFamilyId: Int;
 };
 
-// MANUAL PATCH (re-add after regenerating via /dev/generate-graphql-client until the schema defines
-// real mutations/subscriptions in Phase 3, or rumble's codegen is fixed to emit these unconditionally):
-// the codegen only emits Mutation/Subscription type aliases when the schema actually defines fields
-// for them — ours doesn't yet, but makeMutation<Mutation>/makeSubscription<Subscription> below still
-// reference the type names unconditionally.
-type Mutation = Record<string, never>;
-type Subscription = Record<string, never>;
+/**
+ * A person's name. Unicode letters from any script, with space, apostrophe, hyphen and period between name parts. NFC normalized, invisible characters stripped, whitespace collapsed, typographic apostrophes and dashes corrected.
+ */
+export type PersonName = string;
+
+/**
+ * A phone number, validated with real per-country rules and sent as E.164 (https://en.wikipedia.org/wiki/E.164), e.g. +4915123456789. The country calling code is required.
+ */
+export type PhoneNumber = string;
 
 export type Query = {
+	electionTypes: () => ElectionTypeOption[];
 	allElectionDates: () => ElectionDate[];
+	mapModes: (p: { electionType: Int }) => MapModes;
+	parties: (p: { electionType: Int; date: String }) => PartyOption[];
+	wahlkreisMandates: (p: { date: String; electionType: Int }) => WahlkreisMandates[];
 	candidateResults: (p: {
-		date: String;
 		electionType: Int;
-		party: String;
+		date: String;
 		rs: String;
+		party: String;
 		station?: String | null | undefined;
 	}) => CandidateResult[];
-	electionTypes: () => ElectionTypeOption[];
-	eligibleGemeinden: (p: { date: String; electionType: Int }) => EligibleGemeinden;
-	mapModes: (p: { electionType: Int }) => MapModes;
-	parties: (p: { date: String; electionType: Int }) => PartyOption[];
-	regionBreakdowns: (p: {
-		date: String;
+	searchCandidates: (p: { q: String }) => CandidateHit[];
+	eligibleGemeinden: (p: { electionType: Int; date: String }) => EligibleGemeinden;
+	regionData: (p: {
 		electionType: Int;
+		date: String;
+		mapMode: String;
+		mapInformation: String;
+		party?: String | null | undefined;
+		voteType?: String | null | undefined;
+		rs?: String[] | null | undefined;
+	}) => RegionData;
+	regionBreakdowns: (p: {
+		electionType: Int;
+		date: String;
 		mapMode: String;
 		rs?: String[] | null | undefined;
 		voteType?: String | null | undefined;
 	}) => RegionBreakdown[];
-	regionData: (p: {
-		date: String;
-		electionType: Int;
-		mapInformation: String;
-		mapMode: String;
-		party?: String | null | undefined;
-		rs?: String[] | null | undefined;
-		voteType?: String | null | undefined;
-	}) => RegionData;
-	searchCandidates: (p: { q: String }) => CandidateHit[];
-	wahlkreisMandates: (p: { date: String }) => WahlkreisMandates[];
 };
 
 export type RegionBreakdown = {
-	eligible: Float | null;
 	key: String;
+	turnout: Float | null;
+	eligible: Float | null;
+	seatTotal: Int | null;
 	postalElsewhere: Boolean;
 	rows: () => RegionBreakdownRow[];
-	seatTotal: Int | null;
-	turnout: Float | null;
 };
 
 export type RegionBreakdownRow = {
-	candidate: String | null;
-	color: String | null;
 	partyName: String | null;
-	seats: Int | null;
-	voteCount: Int | null;
+	color: String | null;
 	votePercent: Float | null;
+	voteCount: Int | null;
+	seats: Int | null;
+	candidate: String | null;
 };
 
 export type RegionData = {
-	items: () => RegionItem[];
 	keyField: String;
 	legend: () => Legend | null;
+	items: () => RegionItem[];
 };
 
 export type RegionItem = {
-	color: String | null;
 	key: String;
-	notCompeting: Boolean | null;
-	partyName: String | null;
+	color: String | null;
 	turnoutPercent: Float | null;
 	votePercent: Float | null;
+	partyName: String | null;
+	notCompeting: Boolean | null;
 };
 
-export type String = string;
+export type SortingParameter = 'asc' | 'desc';
 
 export type StringWhereInputArgument = {
-	AND?: StringWhereInputArgument[] | undefined;
-	NOT?: StringWhereInputArgument | null | undefined;
-	OR?: StringWhereInputArgument[] | undefined;
-	arrayContained?: String[] | undefined;
-	arrayContains?: String[] | undefined;
-	arrayOverlaps?: String[] | undefined;
 	eq?: String | null | undefined;
+	ne?: String | null | undefined;
+	in?: String[] | null | undefined;
+	notIn?: String[] | null | undefined;
+	isNull?: Boolean | null | undefined;
+	isNotNull?: Boolean | null | undefined;
 	gt?: String | null | undefined;
 	gte?: String | null | undefined;
-	ilike?: String | null | undefined;
-	in?: String[] | undefined;
-	isNotNull?: Boolean | null | undefined;
-	isNull?: Boolean | null | undefined;
-	like?: String | null | undefined;
 	lt?: String | null | undefined;
 	lte?: String | null | undefined;
-	ne?: String | null | undefined;
-	notIlike?: String | null | undefined;
-	notIn?: String[] | undefined;
+	like?: String | null | undefined;
+	ilike?: String | null | undefined;
 	notLike?: String | null | undefined;
+	notIlike?: String | null | undefined;
+	AND?: StringWhereInputArgument[] | null | undefined;
+	OR?: StringWhereInputArgument[] | null | undefined;
+	NOT?: StringWhereInputArgument | null | undefined;
 };
 
 export type WahlkreisMandates = {
-	direct: () => MandateDirect | null;
 	districtId: String;
+	direct: () => MandateDirect | null;
 	list: () => MandateList[];
+	rs: String[];
+	bezirke: String[];
 };
 
-export const defaultOptions: ConstructorParameters<Client>[0] = {
+export type Mutation = {};
+
+export type Subscription = {};
+
+export const defaultOptions: ConstructorParameters<typeof UrqlClient>[0] = {
 	url: '/graphql',
 	fetchSubscriptions: true,
-	// MANUAL PATCH (re-add after regenerating): RegionData/RegionItem/Legend/LegendEntry/RegionBreakdown/
-	// RegionBreakdownRow (the map view's query results) are computed view models with no natural id, and
-	// the codegen doesn't emit a `keys` config for cacheExchange. Without one, graphcache can't produce a
-	// stable cache key for them, warns "Invalid key" on every field, and — combined with
-	// requestPolicy: 'cache-and-network' below — treats each keyless re-embed as invalidating the in-flight
-	// query, which re-triggers it, which re-embeds, forever: switching map modes in the UI hit Svelte's
-	// effect_update_depth_exceeded loop guard because of this. Returning null tells graphcache these types
-	// are intentionally unkeyed. CandidateHit (name search results) and the Wahlkreis mandate types are
-	// keyless for the same reason, as is CandidateResult (a panel row's candidate list).
 	exchanges: [
 		cacheExchange({
 			schema,
 			keys: {
-				RegionData: () => null,
-				RegionItem: () => null,
+				Address: () => null,
+				CandidateHit: () => null,
+				CandidateResult: () => null,
+				ElectionDate: () => null,
+				ElectionTypeOption: () => null,
+				EligibleGemeinden: () => null,
 				Legend: () => null,
 				LegendEntry: () => null,
-				RegionBreakdown: () => null,
-				RegionBreakdownRow: () => null,
-				CandidateHit: () => null,
-				WahlkreisMandates: () => null,
 				MandateDirect: () => null,
 				MandateList: () => null,
-				CandidateResult: () => null
+				MapModes: () => null,
+				PartyOption: () => null,
+				RegionBreakdown: () => null,
+				RegionBreakdownRow: () => null,
+				RegionData: () => null,
+				RegionItem: () => null,
+				WahlkreisMandates: () => null
 			}
 		}),
-		nativeDateExchange,
+		rumbleExchange,
 		fetchExchange
 	],
 	fetchOptions: {
@@ -391,41 +400,78 @@ export const defaultOptions: ConstructorParameters<Client>[0] = {
 	requestPolicy: 'cache-and-network'
 };
 
-const urqlClient = new Client(defaultOptions);
-
-export const client = {
+const clientOn = (urqlClient: UrqlClient | ResettableClient) => ({
 	/**
-	 * A query and subscription combination. First queries and if exists, also subscribes to a subscription of the same name.
-	 * Combines the results of both, so the result is first the query result and then live updates from the subscription.
-	 * Assumes that the query and subscription return the same fields as per default when using the rumble query helpers.
-	 * If no subscription with the same name exists, this will just be a query.
+	 * Runs a mutation. Pass its arguments under `__args` and pick the fields
+	 * to return.
 	 *
-	 * Internally, this does some magic to make the data reactive with Svelte's reactivity system. But it can be used with other frameworks as well.
-	 */
-	liveQuery: makeLiveQuery<Query>({
-		urqlClient,
-		availableSubscriptions: new Set([]),
-		schema
-	}),
-	/**
-	 * A mutation that can be used to e.g. create, update or delete data.
+	 * @example
+	 * ```ts
+	 * await client.mutate.updateUser({ __args: { id, name }, id: true });
+	 * ```
 	 */
 	mutate: makeMutation<Mutation>({
 		urqlClient,
 		schema
 	}),
+
 	/**
-	 * A continuous stream of results that updates when the server sends new data.
+	 * Subscribes to updates. The queries of a table have a twin here that sends
+	 * its result again whenever it changes. Await it for the first result,
+	 * subscribe to it for the rest.
+	 *
+	 * @example
+	 * ```ts
+	 * const users = await client.subscribe.users({ id: true, name: true });
+	 * users.subscribe((u) => console.log(u));
+	 * ```
 	 */
-	subscribe: makeSubscription<Subscription>({
+	subscribe: makeSubscription<Subscription, false>({
 		urqlClient,
 		schema
 	}),
+
 	/**
-	 * A one-time fetch of data.
+	 * Fetches data. Pick the fields you need.
+	 *
+	 * @example
+	 * ```ts
+	 * const users = await client.query.users({ id: true, name: true });
+	 * ```
 	 */
-	query: makeQuery<Query>({
+	query: makeQuery<Query, false>({
 		urqlClient,
 		schema
 	})
-};
+});
+
+const resettable = (urqlClient: ResettableClient) => ({
+	...clientOn(urqlClient),
+
+	/**
+	 * Forgets everything the API answered so far. Call it when the user changes,
+	 * after a login or logout: open queries and subscriptions ask again with the
+	 * new cookies, and answers still on their way to the old user are dropped.
+	 */
+	reset: () => urqlClient.reset()
+});
+
+/**
+ * Makes a client with a cache of its own. A server that renders pages makes one
+ * per request. The options go over `defaultOptions`.
+ *
+ * @example
+ * ```ts
+ * const client = createClient({
+ *   fetchOptions: { headers: { cookie: request.headers.get("cookie") ?? "" } },
+ * });
+ * ```
+ */
+export const createClient = (options: Partial<typeof defaultOptions> = {}) =>
+	resettable(new ResettableClient({ ...defaultOptions, ...options }));
+
+/**
+ * The client of the page. Where there is none, as on a server, its requests
+ * share nothing, not even a cache: use `createClient` there.
+ */
+export const client = resettable(new ResettableClient(defaultOptions, { isForBrowser: true }));

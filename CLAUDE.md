@@ -7,8 +7,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 Scraper and dashboard for Baden-Württemberg election results, from Gemeinderat up to Bundestag. It
 pulls data from the public API behind `wahlergebnisse.komm.one` (plus Statistik-BW / Kreis open-data
 imports), stores it in Postgres, and serves a public map, a CSV export and a password-gated admin
-page that runs crawls. Stack: SvelteKit + TypeScript + Bun + Drizzle ORM + GraphQL (rumble/Pothos/
-Yoga), matching two sibling projects ([munify-delegator](https://github.com/DeutscheModelUnitedNations/munify-delegator),
+page that runs crawls. Stack: SvelteKit + TypeScript + Bun + Drizzle ORM + GraphQL (rumble),
+matching two sibling projects ([munify-delegator](https://github.com/DeutscheModelUnitedNations/munify-delegator),
 [munify-chase](https://github.com/DeutscheModelUnitedNations/munify-chase)). The project began as
 part of a master's thesis; the original R/Shiny app and thesis analysis code were removed from the
 tree and live only in git history.
