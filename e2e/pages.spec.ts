@@ -1,17 +1,22 @@
 import pkg from '../package.json' with { type: 'json' };
+import type { Page } from '@playwright/test';
 import {
 	ALPHABETICAL_LIST,
 	BOEBLINGEN,
+	BUNDESTAG,
 	GEMEINDERAT,
 	KREISTAG,
+	LEONBERG,
+	OPEN_DATA_GEMEINDE,
 	SEATS,
 	GEMEINDEN,
 	candidatesOf,
 	electionOf,
 	elected,
+	stationResult,
 	totals
 } from './support/data.ts';
-import { expect, pct, test } from './support/test.ts';
+import { expect, pct, scan, test } from './support/test.ts';
 
 const gr24 = electionOf(GEMEINDERAT, '2024-06-09');
 /** Last on the CDU's ballot and first by votes, see PERSONAL_WEIGHT. */
@@ -59,6 +64,156 @@ test.describe('Gemeinde page', () => {
 	test('leads to the map', async ({ page }) => {
 		await page.locator('#wahl-6').getByRole('link', { name: 'Auf der Karte →' }).click();
 		await expect(page).toHaveURL(new RegExp(`gebiet=${BOEBLINGEN.rs}`));
+	});
+});
+
+test.describe('Wahlbezirke on the Gemeinde page', () => {
+	const btw = electionOf(BUNDESTAG, '2025-02-23');
+	const ZWEITSTIMME = 1;
+	const results = BOEBLINGEN.stations.map((station) => {
+		const r = stationResult(btw, BOEBLINGEN, station, ZWEITSTIMME);
+		const votes = (party: string) => r.lists.find((l) => l.list.name === party)!.votes;
+		return { ...r, station, votesOf: votes, share: (p: string) => (votes(p) / r.votes) * 100 };
+	});
+	const inPerson = results.filter((r) => !r.station.postal);
+	const section = (page: Page) => page.locator('#wahl-2 .wahlbezirke');
+
+	/** Opens the table; the first click may come before the page reacts to it. */
+	async function openTable(page: Page) {
+		const table = section(page).getByRole('table', { name: 'Bundestagswahl nach Wahlbezirken' });
+		await expect(async () => {
+			await section(page)
+				.getByRole('button', { name: `Alle ${results.length} Wahlbezirke anzeigen (davon 1 Brief` })
+				.click({ timeout: 500 });
+			await expect(table).toBeVisible({ timeout: 2000 });
+		}).toPass();
+		return table;
+	}
+
+	test('name where each party was strongest and weakest', async ({ page }) => {
+		await page.goto(`/gemeinde/${BOEBLINGEN.rs}`);
+		for (const { name } of btw.lists) {
+			const sorted = [...inPerson].sort((a, b) => b.share(name) - a.share(name));
+			const party = section(page)
+				.locator('.spread')
+				.getByRole('listitem')
+				.filter({ has: page.getByText(name, { exact: true }) });
+			for (const [end, r] of [
+				['.strongest', sorted[0]],
+				['.weakest', sorted.at(-1)!]
+			] as const) {
+				await expect(party.locator(end)).toContainText(pct(r.share(name)));
+				await expect(party.locator(end)).toContainText(r.station.name);
+			}
+			// A tick for each of them.
+			const ticks = (await party.locator('path').getAttribute('d'))!.match(/M/g);
+			expect(ticks).toHaveLength(inPerson.length);
+		}
+	});
+
+	test('are all in a table, sorted as you like', async ({ page }) => {
+		await page.goto(`/gemeinde/${BOEBLINGEN.rs}`);
+		const table = await openTable(page);
+		for (const r of results) {
+			const row = table.getByRole('row').filter({ hasText: r.station.name });
+			const cells = row.getByRole('cell');
+			// Who votes by post is on no district's electoral roll.
+			await expect(cells.nth(0)).toHaveText(
+				r.station.postal ? '–' : pct((r.voters / r.eligible!) * 100)
+			);
+			await expect(cells.nth(1)).toHaveText(r.votes.toLocaleString('de-DE'));
+			for (const { name } of btw.lists)
+				await expect(cells.filter({ hasText: pct(r.share(name)) })).not.toHaveCount(0);
+		}
+
+		// Postal districts stay below the others, whatever the order.
+		const names = () => table.locator('tr:not(.group) > th[scope="row"]').allInnerTexts();
+		const byShare = [...inPerson].sort((a, b) => b.share('AfD') - a.share('AfD'));
+		const order = (rows: typeof results) =>
+			[...rows, ...results.filter((r) => r.station.postal)].map((r) => r.station.name);
+		const shown = async () => (await names()).map((n) => n.split('\n')[0]);
+		await table.getByRole('button', { name: 'AfD' }).click();
+		await expect(table.getByRole('columnheader', { name: 'AfD' })).toHaveAttribute(
+			'aria-sort',
+			'descending'
+		);
+		expect(await shown()).toEqual(order(byShare));
+		await table.getByRole('button', { name: 'AfD' }).click();
+		expect(await shown()).toEqual(order(byShare.reverse()));
+
+		await page.locator('#wahl-2 .bars-head').getByRole('button', { name: 'Stimmen' }).click();
+		await expect(
+			table.getByRole('row').filter({ hasText: results[0].station.name }).getByRole('cell')
+		).toContainText([results[0].votesOf('CDU').toLocaleString('de-DE')]);
+	});
+
+	test('are named when pointing at their tick, on every line', async ({ page }) => {
+		await page.goto(`/gemeinde/${BOEBLINGEN.rs}`);
+		const line = (party: string) =>
+			section(page)
+				.locator('.spread')
+				.getByRole('listitem')
+				.filter({ has: page.getByText(party, { exact: true }) })
+				.locator('.line');
+		const best = [...inPerson].sort((a, b) => b.share('CDU') - a.share('CDU'))[0];
+		const scaleEnd = Number(
+			(await line('CDU').locator('svg').getAttribute('viewBox'))!.split(' ')[2]
+		);
+		await expect(async () => {
+			await page.mouse.move(0, 0);
+			const { width, height } = (await line('CDU').boundingBox())!;
+			await line('CDU').hover({
+				position: { x: (best.share('CDU') / scaleEnd) * width, y: height / 2 }
+			});
+			await expect(line('CDU').locator('.tip')).toContainText(best.station.name, { timeout: 500 });
+		}).toPass();
+		for (const { name } of btw.lists)
+			await expect(line(name).locator('.tip')).toContainText(pct(best.share(name)));
+
+		await page.mouse.move(0, 0);
+		await expect(section(page).locator('.tip')).toHaveCount(0);
+	});
+
+	test('go by their short names', async ({ page }) => {
+		// The Landtagswahl 2026 has the Gemeinde's ags in front of each.
+		await page.goto(`/gemeinde/${BOEBLINGEN.rs}`);
+		const stations = page.locator('#wahl-3 .spread .station');
+		await expect(stations).not.toHaveCount(0);
+		const names = inPerson.map((r) => r.station.name);
+		for (const shown of await stations.allInnerTexts()) expect(names).toContain(shown);
+	});
+
+	test('are left out where there is nothing to compare', async ({ page }) => {
+		// Two in-person districts: a table, but no strongest and weakest.
+		await page.goto(`/gemeinde/${LEONBERG.rs}`);
+		await expect(section(page).getByRole('button', { name: /^Alle 3 Wahlbezirke/ })).toBeVisible();
+		await expect(section(page).locator('.spread')).toHaveCount(0);
+		// Its Landkreis only published the result of the whole Gemeinde.
+		await page.goto(`/gemeinde/${OPEN_DATA_GEMEINDE.rs}`);
+		await expect(page.locator('#wahl-2')).toBeVisible();
+		await expect(section(page)).toHaveCount(0);
+		for (const path of [`${OPEN_DATA_GEMEINDE.rs}/2`, `${LEONBERG.rs}/9`, 'x/2'])
+			expect((await page.request.get(`/api/wahlbezirke/${path}`)).status()).toBe(404);
+	});
+
+	test('can be loaded again after an error', async ({ page }) => {
+		await page.route('**/api/wahlbezirke/**', (route) => route.fulfill({ status: 500 }), {
+			times: 1
+		});
+		await page.goto(`/gemeinde/${BOEBLINGEN.rs}`);
+		const toggle = section(page).locator('.toggle');
+		await expect(async () => {
+			await toggle.click();
+			await expect(section(page).getByRole('alert')).toBeVisible({ timeout: 500 });
+		}).toPass();
+		await toggle.click();
+		await openTable(page);
+	});
+
+	test('are accessible', async ({ page }) => {
+		await page.goto(`/gemeinde/${BOEBLINGEN.rs}`);
+		await openTable(page);
+		await scan(page);
 	});
 });
 
@@ -145,7 +300,8 @@ test('sitemap.xml and robots.txt', async ({ request }) => {
 });
 
 test('/api/live tells how complete an election is', async ({ request }) => {
-	const live = await (await request.get('/api/live?wahl=6&datum=2024-06-09')).json();
+	// Not 2024's: admin.spec.ts crawls that again, perhaps right now.
+	const live = await (await request.get('/api/live?wahl=6&datum=2019-05-26')).json();
 	expect(live).toMatchObject({
 		live: false,
 		gemeinden: GEMEINDEN.length,

@@ -26,8 +26,8 @@ What works today:
     now), the map shows "Auszählung läuft" and offers to load newer results; embeds reload by
     themselves.
 - **Gemeinde pages** (`/gemeinde/[rs]`): every election in one municipality: latest result with
-  seats, a trend chart per party family, turnout over time, the current Gemeinderat and its
-  Listenspringer. Listed in `/sitemap.xml`.
+  seats, every Wahlbezirk in a sortable table with each party's strongest and weakest, a trend chart
+  per party family, turnout over time, the current Gemeinderat and its Listenspringer. Listed in `/sitemap.xml`.
 - **Candidate pages** (`/kandidat/[name]`): every Gemeinderat/Kreistag candidacy under a name, with
   list position, votes, rank within the list and whether elected.
 - **Listenspringer** (`/listenspringer`): how many Gemeinderat seats went to candidates from
