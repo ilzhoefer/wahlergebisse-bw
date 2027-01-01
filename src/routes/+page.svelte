@@ -803,7 +803,8 @@
 			lastMapView.qs = viewQs;
 			const search = qs ? `?${qs}` : '';
 
-			if (search !== page.url.search)
+			// Not page.url: shallow navigation leaves it at the address the page was opened with.
+			if (search !== location.search)
 				// eslint-disable-next-line svelte/no-navigation-without-resolve -- path IS resolve('/'); the rule just can't see through the appended query string
 				goto(`${resolve('/')}${search}`, { shallow: true, replace: true, state: page.state });
 		});
