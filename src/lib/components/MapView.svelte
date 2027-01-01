@@ -9,21 +9,16 @@
 		type GeoJSONSource,
 		type MapLayerMouseEvent
 	} from 'maplibre-gl';
+	import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 	import 'maplibre-gl/dist/maplibre-gl.css';
 	import { bbox, pointOnFeature } from '@turf/turf';
 	import type { Feature, FeatureCollection, Point } from 'geojson';
 	import { stripeImage } from '#lib/map/colors.ts';
 
-	// MapLibre locates its tile-processing worker via a URL relative to its own bundled chunk at
-	// runtime (import.meta.url + './maplibre-gl-worker.mjs') — Vite doesn't statically detect that
-	// pattern inside the pre-built maplibre-gl.mjs, so the worker chunk never gets emitted and that
-	// request 404s. Without it, the GeoJSON source we add for the region polygons silently never
-	// tiles — no fill layer, no click/hover queries — even though the raster basemap looks fine.
-	// Fix: serve maplibre-gl's worker + its "shared" chunk verbatim from static/ (copied from
-	// node_modules/maplibre-gl/dist/ — re-copy if the maplibre-gl version bumps) so the worker's own
-	// hardcoded `from "./maplibre-gl-shared.mjs"` import resolves against a real sibling file. A
-	// Vite `?url` import doesn't work here: it renames the file, which breaks that relative import.
-	setWorkerUrl('/maplibre-gl-worker.mjs');
+	// MapLibre looks for its worker next to its own file, where Vite doesn't put it; without one, no
+	// region is drawn. Taken from the package, never from a copy: a worker of another version draws
+	// stray lines and garbled labels.
+	setWorkerUrl(workerUrl);
 
 	export interface RegionItem {
 		key: string;

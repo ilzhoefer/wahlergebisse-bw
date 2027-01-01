@@ -1,3 +1,4 @@
+import maplibre from 'maplibre-gl/package.json' with { type: 'json' };
 import {
 	BOEBLINGEN,
 	BUNDESTAG,
@@ -22,6 +23,15 @@ test('the start page shows an election', async ({ page }) => {
 	await openMap(page, '');
 	await expect(page).toHaveTitle(/Wahl/);
 	await expect(partyRow(page, 'CDU')).toContainText('%');
+});
+
+// With another version's worker the map still works, but draws stray lines and garbled place names.
+test("the map's worker is of the same version as the map", async ({ page }) => {
+	const [worker] = await Promise.all([
+		page.waitForResponse(/maplibre-gl-worker[^/]*\.mjs$/),
+		page.goto('/')
+	]);
+	expect(/maplibre-gl-js\/blob\/v([\d.]+)\//.exec(await worker.text())?.[1]).toBe(maplibre.version);
 });
 
 test('a place shows its own result, with seats', async ({ page }) => {
