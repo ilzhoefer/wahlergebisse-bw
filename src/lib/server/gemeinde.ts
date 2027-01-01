@@ -17,6 +17,7 @@ import {
 } from '#lib/server/db/schema.ts';
 import { getRegionBreakdowns, type RegionBreakdown } from '#lib/server/map/queries.ts';
 import { memo } from '#lib/server/queryCache.ts';
+import { getWahlbezirke, summarize, type WahlbezirkSummary } from '#lib/server/wahlbezirke.ts';
 import { rsPrefix } from '#lib/map/rs.ts';
 import { shortCityName } from '#lib/server/map/shareMeta.ts';
 import { WAEHLERVEREINIGUNGEN_FAMILY } from '#lib/server/scraper/partyFamily.ts';
@@ -39,7 +40,13 @@ export interface ElectionHistory {
 	dates: string[];
 	turnout: (number | null)[];
 	series: TrendSeries[];
-	latest: { date: string; voteType: '0' | '1'; breakdown: RegionBreakdown | null };
+	latest: {
+		date: string;
+		voteType: '0' | '1';
+		breakdown: RegionBreakdown | null;
+		/** Null without several Wahlbezirke; the full table comes from /api/wahlbezirke. */
+		wahlbezirke: WahlbezirkSummary | null;
+	};
 }
 
 export interface OverallTrend {
@@ -164,13 +171,21 @@ async function load(db: Db, rs: number): Promise<GemeindePage | null> {
 			date,
 			voteType
 		});
+		const wahlbezirke =
+			breakdown &&
+			(await getWahlbezirke(db, { rs, electionType: typeId, date, voteType }, breakdown.rows));
 		elections.push({
 			electionType: typeId,
 			description: description(typeId),
 			dates,
 			turnout,
 			series,
-			latest: { date, voteType, breakdown: breakdown ?? null }
+			latest: {
+				date,
+				voteType,
+				breakdown: breakdown ?? null,
+				wahlbezirke: wahlbezirke ? summarize(wahlbezirke) : null
+			}
 		});
 	}
 

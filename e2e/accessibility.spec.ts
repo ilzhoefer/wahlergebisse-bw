@@ -1,7 +1,6 @@
-import AxeBuilder from '@axe-core/playwright';
 import { BOEBLINGEN, GEMEINDERAT, candidatesOf, electionOf } from './support/data.ts';
 import { ADMIN_STATE } from './support/env.ts';
-import { expect, test } from './support/test.ts';
+import { expect, scan, test } from './support/test.ts';
 
 const person = candidatesOf(BOEBLINGEN, 0, electionOf(GEMEINDERAT, '2024-06-09').lists)[5];
 
@@ -19,18 +18,6 @@ const PAGES = [
 	'/datenschutz',
 	'/admin/login'
 ];
-
-/** WCAG 2.1 A and AA, as far as a machine can tell. */
-async function scan(page: import('@playwright/test').Page) {
-	const { violations } = await new AxeBuilder({ page })
-		.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
-		.analyze();
-	expect(
-		violations.map(
-			(v) => `${v.id}: ${v.nodes.map((n) => `${n.target} ${n.any[0]?.message ?? ''}`).join(' | ')}`
-		)
-	).toEqual([]);
-}
 
 for (const path of PAGES)
 	test(`accessibility of ${path}`, async ({ page }) => {

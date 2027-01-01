@@ -253,7 +253,8 @@ export function statistikFile(file: string): string | null {
 						s.postal ? 'BRIEFWAHLBEZIRK' : 'URNENWAHLBEZIRK',
 						s.name.slice(nr(s).length + 1),
 						x,
-						`${nr(s)} (${x.ags}-${nr(s)})`,
+						// Stuttgart numbers them its own way, the others with their ags in front.
+						x === STUTTGART ? `${nr(s)} (${x.ags}-${nr(s)})` : `${x.ags}-${nr(s)}`,
 						sumOf([[x, s]])
 					)
 				)

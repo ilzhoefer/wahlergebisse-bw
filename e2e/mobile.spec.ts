@@ -28,3 +28,17 @@ test('the search works on a phone', async ({ page }) => {
 		.click();
 	await expect(page).toHaveURL(/gebiet=/);
 });
+
+test('the table of Wahlbezirke scrolls on its own', async ({ page }) => {
+	await page.goto(`/gemeinde/${BOEBLINGEN.rs}`);
+	const section = page.locator('#wahl-2 .wahlbezirke');
+	await expect(async () => {
+		await section.getByRole('button', { name: /Wahlbezirke anzeigen/ }).click({ timeout: 500 });
+		await expect(section.locator('.all')).toBeVisible({ timeout: 2000 });
+	}).toPass();
+	const [content, screen] = await page.evaluate(() => [
+		document.documentElement.scrollWidth,
+		document.documentElement.clientWidth
+	]);
+	expect(content).toBeLessThanOrEqual(screen);
+});

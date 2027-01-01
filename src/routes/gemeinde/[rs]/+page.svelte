@@ -4,6 +4,7 @@
 	import SiteHeader from '#lib/components/SiteHeader.svelte';
 	import PageMeta from '#lib/components/PageMeta.svelte';
 	import TrendChart from '#lib/components/TrendChart.svelte';
+	import WahlbezirkSection from '#lib/components/WahlbezirkSection.svelte';
 	import GemeindeTrend from '#lib/components/GemeindeTrend.svelte';
 	import SeatChart from '#lib/components/map/SeatChart.svelte';
 	import { fmtNum, fmtPct } from '#lib/map/breakdown.ts';
@@ -219,6 +220,20 @@
 								})}
 						{open ? '▴' : '▾'}
 					</button>
+				{/if}
+
+				{#if e.latest.wahlbezirke}
+					<!-- Another Gemeinde or a newer result must not keep the table that is open. -->
+					{#key `${g.rs}|${e.latest.date}`}
+						<WahlbezirkSection
+							rs={g.rs}
+							electionType={e.electionType}
+							electionName={e.description}
+							summary={e.latest.wahlbezirke}
+							minBallots={data.spreadMinBallots}
+							{absolute}
+						/>
+					{/key}
 				{/if}
 
 				{#if e.dates.length > 1 && e.series.length > 0}
