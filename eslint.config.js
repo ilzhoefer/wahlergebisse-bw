@@ -11,8 +11,8 @@ const gitignorePath = path.resolve(import.meta.dirname, '.gitignore');
 export default defineConfig(
 	includeIgnoreFile(gitignorePath),
 	{
-		// Legacy R/Shiny stack (removed in a later cleanup pass, see CLAUDE.md), local worktrees, vendored MapLibre
-		ignores: ['.claude/**', 'static/**']
+		// Local worktrees, vendored MapLibre, generated code
+		ignores: ['.claude/**', 'static/**', 'src/lib/generated-client/**']
 	},
 	js.configs.recommended,
 	ts.configs.recommended,

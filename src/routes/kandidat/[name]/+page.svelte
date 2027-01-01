@@ -98,7 +98,7 @@
 					</thead>
 					<tbody>
 						{#each c.candidacies as x (`${x.date}|${x.electionType}|${x.placeRs}|${x.listName}`)}
-							{@const o = outcome(x)}
+							{const o = $derived(outcome(x))}
 							<tr>
 								<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- electionHref builds on resolve() -->
 								<td><a href={electionHref(x)}>{x.electionDescription} {fmtDate(x.date)}</a></td>

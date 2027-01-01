@@ -110,8 +110,7 @@
 				<!-- mousedown (not click) so it fires before the input's blur closes the list. -->
 				<li
 					id="{uid}-{i}"
-					class="hit"
-					class:active={i === active}
+					class={['hit', { active: i === active }]}
 					role="option"
 					aria-selected={i === active}
 					onmousedown={(e) => {

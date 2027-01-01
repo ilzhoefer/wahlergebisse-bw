@@ -29,7 +29,7 @@
 </script>
 
 {#if seated.length > 0}
-	{@const e = 1 + layout.dotRadius + 0.02}
+	{const e = $derived(1 + layout.dotRadius + 0.02)}
 	<svg class="seat-chart" viewBox="{-e} {-e} {2 * e} {2 * e - 1}" role="img" aria-label={summary}>
 		<title>{summary}</title>
 		{#each groups as g (g.name)}

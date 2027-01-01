@@ -21,8 +21,7 @@
 			{#if i > 0}<span class="sep">/</span>{/if}
 			<button
 				type="button"
-				class="crumb"
-				class:current={c.current}
+				class={['crumb', { current: c.current }]}
 				disabled={c.current}
 				onclick={() => onCrumbClick(i)}
 			>

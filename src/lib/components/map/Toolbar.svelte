@@ -128,7 +128,7 @@
 		{#if stimmeTabs}
 			<div class="segmented" style="margin-left: 2px">
 				{#each stimmeTabs as t (t.key)}
-					<button type="button" class="pill" class:active={t.active} onclick={t.onClick}>
+					<button type="button" class={['pill', { active: t.active }]} onclick={t.onClick}>
 						{innerWidth < 1280 && t.short ? t.short : t.label}
 					</button>
 				{/each}
@@ -156,14 +156,13 @@
 
 		<div class="segmented modes" bind:this={moreEl}>
 			{#each tabModes as t (t.key)}
-				<button type="button" class="pill" class:active={t.active} onclick={t.onClick}>
+				<button type="button" class={['pill', { active: t.active }]} onclick={t.onClick}>
 					{t.label}
 				</button>
 			{/each}
 			<button
 				type="button"
-				class="pill"
-				class:active={!!activeInMore}
+				class={['pill', { active: !!activeInMore }]}
 				aria-haspopup="true"
 				aria-expanded={moreOpen}
 				aria-label={moreFullLabel}
@@ -177,8 +176,7 @@
 						<button
 							type="button"
 							role="menuitem"
-							class="more-item"
-							class:current={t.active}
+							class={['more-item', { current: t.active }]}
 							disabled={t.disabled}
 							onclick={() => {
 								t.onClick();
@@ -200,8 +198,7 @@
 			{#each locales as locale (locale)}
 				<button
 					type="button"
-					class="pill"
-					class:active={getLocale() === locale}
+					class={['pill', { active: getLocale() === locale }]}
 					onclick={() => setLocale(locale)}
 				>
 					{localeLabels[locale] ?? locale}

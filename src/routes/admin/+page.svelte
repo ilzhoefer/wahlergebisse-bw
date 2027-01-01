@@ -445,8 +445,7 @@
 				{#each locales as locale (locale)}
 					<button
 						type="button"
-						class="pill"
-						class:active={getLocale() === locale}
+						class={['pill', { active: getLocale() === locale }]}
 						onclick={() => setLocale(locale)}
 					>
 						{locale.toUpperCase()}
@@ -585,8 +584,7 @@
 										type="button"
 										role="radio"
 										aria-checked={parallel === n}
-										class="pill"
-										class:active={parallel === n}
+										class={['pill', { active: parallel === n }]}
 										disabled={starting || running}
 										onclick={() => (parallel = n)}
 									>
@@ -632,8 +630,7 @@
 				{/if}
 				<button
 					type="button"
-					class="primary"
-					class:is-running={running}
+					class={['primary', { 'is-running': running }]}
 					onclick={onPrimary}
 					disabled={starting ||
 						running ||
@@ -662,8 +659,7 @@
 					</div>
 					<span class="track">
 						<span
-							class="fill"
-							class:done={display?.status === 'done'}
+							class={['fill', { done: display?.status === 'done' }]}
 							style="width: {progressPercent}%"
 						></span>
 					</span>
@@ -729,8 +725,7 @@
 				{#if display && display.log.length > 0}
 					<button
 						type="button"
-						class="map-lbl warn-toggle"
-						class:has-warnings={warningCount > 0}
+						class={['map-lbl warn-toggle', { 'has-warnings': warningCount > 0 }]}
 						aria-pressed={onlyWarnings}
 						onclick={() => (onlyWarnings = !onlyWarnings)}
 					>

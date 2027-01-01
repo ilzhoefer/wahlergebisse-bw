@@ -805,7 +805,6 @@
 
 			// Not page.url: shallow navigation leaves it at the address the page was opened with.
 			if (search !== location.search)
-				// eslint-disable-next-line svelte/no-navigation-without-resolve -- path IS resolve('/'); the rule just can't see through the appended query string
 				goto(`${resolve('/')}${search}`, { shallow: true, replace: true, state: page.state });
 		});
 	});
@@ -1434,7 +1433,6 @@
 				perGrain.push({ mode, rsList: undefined });
 				continue;
 			}
-			// eslint-disable-next-line svelte/prefer-svelte-reactivity -- plain local accumulator, built and consumed entirely within this one effect run
 			const rsSet = new Set(
 				geo.features
 					.filter((f) => f.properties?.__grain === mode)
@@ -1565,7 +1563,6 @@
 				.map((r) => ({ name: r.partyName!, color: r.color ?? '#cfc8ba', votes: r.voteCount! }));
 			return [{ key, feature: feature as DotArea['feature'], parties }];
 		});
-		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- plain local accumulator, built and consumed within this derivation
 		const totals = new Map<string, { color: string; votes: number }>();
 		for (const a of areas)
 			for (const p of a.parties) {
@@ -2370,7 +2367,6 @@
 	);
 	const legendPartyEntries = $derived.by(() => {
 		if (legendMode !== 'party') return [];
-		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- plain local accumulator, built and consumed entirely within this one call
 		const counts = new Map<string, { color: string; count: number }>();
 		for (const item of items) {
 			if (!displayedKeySet.has(item.key)) continue;
@@ -2439,7 +2435,7 @@
 	</div>
 {/snippet}
 
-<div class="map-root app" class:embed>
+<div class={['map-root app', { embed }]}>
 	{#if !embed}
 		<Toolbar
 			{electionOptions}
