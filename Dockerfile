@@ -2,7 +2,6 @@ FROM oven/bun:1 AS build
 WORKDIR /app
 
 COPY package.json bun.lock ./
-COPY patches ./patches
 RUN bun install --frozen-lockfile
 
 COPY . .
@@ -14,7 +13,6 @@ RUN bun run build
 FROM oven/bun:1 AS prod-deps
 WORKDIR /app
 COPY package.json bun.lock ./
-COPY patches ./patches
 RUN bun install --frozen-lockfile --production
 
 FROM oven/bun:1-slim AS runtime
