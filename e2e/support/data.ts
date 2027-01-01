@@ -1,0 +1,335 @@
+/**
+ * The invented elections behind the E2E tests: which Gemeinden vote, the lists, the people and every
+ * vote. Everything is computed from fixed inputs, so each run sees the same numbers and the specs can
+ * derive their expectations from here. Place and party names are real, people never are: they are all
+ * called "Max" or "Erika Mustermann-<place><number>".
+ */
+
+export const GEMEINDERAT = 6;
+export const KREISTAG = 5;
+export const BUNDESTAG = 2;
+export const EUROPA = 1;
+export const BUERGERMEISTER = 7;
+
+export interface Gemeinde {
+	rs: number;
+	ags: string;
+	name: string;
+	/** Short code in this Gemeinde's candidate names. */
+	code: string;
+	/** Added to the GRÜNE's weight, so the map isn't a single colour. */
+	green: number;
+	stations: { id: number; name: string; postal: boolean }[];
+}
+
+const stations = (n: number) => [
+	...Array.from({ length: n }, (_, i) => ({
+		id: 101 + i,
+		name: `${String(i + 1).padStart(3, '0')}-01 Musterschule ${i + 1}`,
+		postal: false
+	})),
+	{ id: 901, name: '900-01 Briefwahl', postal: true }
+];
+
+/** Four of Stuttgart's Wahlbezirke with their Briefwahlbezirke; the numbers exist in the boundary files. */
+const STUTTGART_BEZIRKE = [
+	['006-11', '006-61'],
+	['006-20', '006-70'],
+	['006-23', '006-73'],
+	['005-24', '005-74']
+];
+const stuttgartStations = STUTTGART_BEZIRKE.flatMap(([urn, postal], i) => [
+	{ id: 201 + i, name: `${urn} Musterhalle ${i + 1}`, postal: false },
+	{ id: 301 + i, name: `${postal} Briefwahl`, postal: true }
+]);
+
+const g = (rs: number, name: string, code: string, green: number, n = 2): Gemeinde => ({
+	rs,
+	ags: agsOf(rs),
+	name,
+	code,
+	green,
+	stations: n === 0 ? stuttgartStations : stations(n)
+});
+/** rs 08 1 15 0003 003 → ags 08115003. */
+function agsOf(rs: number): string {
+	const s = String(rs).padStart(12, '0');
+	return s.slice(0, 5) + s.slice(9);
+}
+
+/** At least one Gemeinde in each of the four Regierungsbezirke. */
+export const GEMEINDEN: Gemeinde[] = [
+	g(81110000000, 'Stuttgart', 'S', 20, 0),
+	g(81150003003, 'Böblingen', 'BB', 0, 3),
+	g(81150028028, 'Leonberg', 'LEO', 9),
+	g(81155003021, 'Herrenberg', 'HBG', 4),
+	g(81175005026, 'Göppingen', 'GP', -4),
+	g(82120000000, 'Karlsruhe', 'KA', 14),
+	g(83110000000, 'Freiburg im Breisgau', 'FR', 24),
+	g(83355004043, 'Konstanz', 'KN', 16),
+	g(84160041041, 'Tübingen', 'TUE', 26),
+	g(84210000000, 'Ulm', 'UL', 2)
+];
+export const BOEBLINGEN = GEMEINDEN[1];
+export const STUTTGART = GEMEINDEN[0];
+
+/** Publishes nothing itself; its Landkreis's open data has its result of the Bundestagswahl 2025. */
+export const OPEN_DATA_GEMEINDE = { rs: 81150051051, name: 'Weil im Schönbuch' };
+
+export interface Liste {
+	name: string;
+	long: string;
+	color: string;
+	weight: number;
+}
+const PARTIES: Liste[] = [
+	{
+		name: 'CDU',
+		long: 'Christlich Demokratische Union Deutschlands',
+		color: '#32302e',
+		weight: 30
+	},
+	{ name: 'GRÜNE', long: 'BÜNDNIS 90/DIE GRÜNEN', color: '#46962b', weight: 18 },
+	{ name: 'SPD', long: 'Sozialdemokratische Partei Deutschlands', color: '#ff0000', weight: 15 },
+	{ name: 'AfD', long: 'Alternative für Deutschland', color: '#009ee0', weight: 12 },
+	{ name: 'FDP', long: 'Freie Demokratische Partei', color: '#ffed00', weight: 9 }
+];
+const LOCAL: Liste[] = [
+	PARTIES[0],
+	PARTIES[1],
+	PARTIES[2],
+	PARTIES[4],
+	{ name: 'Musterliste', long: 'Unabhängige Musterliste', color: '#8a7f6d', weight: 14 }
+];
+
+export interface Election {
+	id: number;
+	type: number;
+	date: string;
+	title: string;
+	gemeinden: Gemeinde[];
+	lists: Liste[];
+	/** 0 = Erst-/Listenstimme, 1 = Zweitstimme. */
+	votetypes: { id: number; titel: string }[];
+	/** Percentage points added per list compared with its base weight. */
+	swing: number[];
+}
+
+const ONE_VOTE = [{ id: 0, titel: 'Stimmen' }];
+const TWO_VOTES = [
+	{ id: 0, titel: 'Erststimmen' },
+	{ id: 1, titel: 'Zweitstimmen' }
+];
+const withoutStadtkreise = GEMEINDEN.filter((x) => !/^8\d{3}0{7}$/.test(String(x.rs)));
+
+export const ELECTIONS: Election[] = [
+	{
+		id: 11,
+		type: GEMEINDERAT,
+		date: '2019-05-26',
+		title: 'Gemeinderatswahl',
+		gemeinden: GEMEINDEN,
+		lists: LOCAL,
+		votetypes: ONE_VOTE,
+		swing: [3, -2, 2, 0, -3]
+	},
+	{
+		id: 21,
+		type: GEMEINDERAT,
+		date: '2024-06-09',
+		title: 'Gemeinderatswahl',
+		gemeinden: GEMEINDEN,
+		lists: LOCAL,
+		votetypes: ONE_VOTE,
+		swing: [0, 0, 0, 0, 0]
+	},
+	{
+		id: 22,
+		type: KREISTAG,
+		date: '2024-06-09',
+		title: 'Kreistagswahl',
+		gemeinden: withoutStadtkreise,
+		lists: LOCAL,
+		votetypes: ONE_VOTE,
+		swing: [2, 1, 0, 0, 0]
+	},
+	{
+		id: 23,
+		type: EUROPA,
+		date: '2024-06-09',
+		title: 'Europawahl',
+		gemeinden: GEMEINDEN,
+		lists: PARTIES,
+		votetypes: ONE_VOTE,
+		swing: [0, 0, 0, 3, 0]
+	},
+	{
+		id: 31,
+		type: BUNDESTAG,
+		date: '2021-09-26',
+		title: 'Bundestagswahl',
+		gemeinden: GEMEINDEN,
+		lists: PARTIES,
+		votetypes: TWO_VOTES,
+		swing: [-4, 0, 6, -3, 4]
+	},
+	{
+		id: 41,
+		type: BUNDESTAG,
+		date: '2025-02-23',
+		title: 'Bundestagswahl',
+		gemeinden: GEMEINDEN,
+		lists: PARTIES,
+		votetypes: TWO_VOTES,
+		swing: [4, -2, -2, 8, -4]
+	},
+	{
+		id: 51,
+		type: BUERGERMEISTER,
+		date: '2023-10-15',
+		title: 'Bürgermeisterwahl',
+		gemeinden: [BOEBLINGEN],
+		lists: [],
+		votetypes: ONE_VOTE,
+		swing: []
+	}
+];
+
+/** Crawled before the specs run. The Europawahl is left for the spec that crawls through the admin page. */
+export const SEEDED = ELECTIONS.filter((e) => ![EUROPA, BUERGERMEISTER].includes(e.type));
+
+export const electionOf = (type: number, date: string) =>
+	ELECTIONS.find((e) => e.type === type && e.date === date)!;
+
+/** 0…1, always the same for the same key (FNV-1a). */
+function noise(key: string): number {
+	let h = 2166136261;
+	for (const c of key) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+	return ((h >>> 0) % 10_000) / 10_000;
+}
+
+export const SEATS = 12;
+const CANDIDATES = 6;
+/** Ballot order of each list's six candidates. Not by name: alphabetical lists are left out of the
+ * Listenspringer analysis. */
+const BALLOT_ORDER = [4, 1, 6, 2, 5, 3];
+/** The last one on the ballot gets the most votes, so every list with a seat has a Listenspringer. */
+const PERSONAL_WEIGHT = [20, 18, 14, 12, 10, 26];
+
+/** Musterliste's candidates are in alphabetical order, the one list the analysis must skip. */
+export const ALPHABETICAL_LIST = 'Musterliste';
+
+export function candidatesOf(place: { code: string }, listIndex: number, lists: Liste[]): string[] {
+	const order = lists[listIndex].name === ALPHABETICAL_LIST ? [1, 2, 3, 4, 5, 6] : BALLOT_ORDER;
+	return order.map(
+		(n) => `${n % 2 ? 'Max' : 'Erika'} Mustermann-${place.code}${listIndex + 1}${n}`
+	);
+}
+
+export interface StationResult {
+	eligible: number | null;
+	voters: number;
+	invalid: number;
+	validBallots: number;
+	votes: number;
+	lists: {
+		list: Liste;
+		label: string;
+		long: string;
+		votes: number;
+		candidates: { name: string; votes: number }[];
+	}[];
+}
+
+/** One polling station's result. A Gemeinderat or Kreistag ballot has several votes. */
+export function stationResult(
+	e: Election,
+	gemeinde: Gemeinde,
+	station: Gemeinde['stations'][number],
+	votetype: number
+): StationResult {
+	const key = `${e.id}|${gemeinde.rs}|${station.id}`;
+	const personal = e.type === GEMEINDERAT || e.type === KREISTAG;
+	const eligible = station.postal ? null : 1500 + Math.round(noise(key) * 500);
+	const voters = Math.round((eligible ?? 800) * (0.55 + noise(key + 'turnout') * 0.1));
+	const invalid = Math.round(voters * 0.02);
+	const validBallots = voters - invalid;
+
+	const weights = e.lists.map((l, i) => {
+		const green = l.name === 'GRÜNE' ? gemeinde.green : 0;
+		const local = noise(`${key}|${l.name}|${votetype}`) * 4;
+		return Math.max(2, l.weight + e.swing[i] + green + local);
+	});
+	const sum = weights.reduce((a, b) => a + b, 0);
+	const total = validBallots * (personal ? SEATS - 2 : 1);
+
+	const place = e.type === KREISTAG ? { code: 'KT' + gemeinde.ags.slice(2, 5) } : gemeinde;
+	let left = total;
+	const lists = e.lists.map((list, i) => {
+		const votes = i === e.lists.length - 1 ? left : Math.round((total * weights[i]) / sum);
+		left -= votes;
+		let personLeft = votes;
+		const candidates = personal
+			? candidatesOf(place, i, e.lists).map((name, c) => {
+					const own =
+						c === CANDIDATES - 1 ? personLeft : Math.round(votes * (PERSONAL_WEIGHT[c] / 100));
+					personLeft -= own;
+					return { name, votes: own };
+				})
+			: [];
+		// Erststimmen go to a person: "Mustermann-BB1, CDU", with the full name in the long label.
+		const person = `Mustermann-${gemeinde.code}${i + 1}`;
+		return e.type === BUNDESTAG && votetype === 0
+			? {
+					list,
+					label: `${person}, ${list.name}`,
+					long: `${i % 2 ? 'Erika' : 'Max'} ${person}, ${list.long}`,
+					votes,
+					candidates
+				}
+			: { list, label: list.name, long: list.long, votes, candidates };
+	});
+	return { eligible, voters, invalid, validBallots, votes: total, lists };
+}
+
+/** Votes per list over some Gemeinden, as the map adds them up. */
+export function totals(e: Election, gemeinden: Gemeinde[], votetype = 0) {
+	const votes = new Map<string, number>();
+	let all = 0;
+	for (const x of gemeinden)
+		for (const s of x.stations) {
+			const r = stationResult(e, x, s, votetype);
+			all += r.votes;
+			for (const l of r.lists) votes.set(l.list.name, (votes.get(l.list.name) ?? 0) + l.votes);
+		}
+	return {
+		votes,
+		share: (name: string) => ((votes.get(name) ?? 0) / all) * 100,
+		strongest: [...votes].sort((a, b) => b[1] - a[1]).map(([name]) => name)
+	};
+}
+
+/** The elected, most votes first: seats by D'Hondt, within a list by personal votes. */
+export function elected(e: Election, gemeinden: Gemeinde[]): { list: string; name: string }[] {
+	const people = new Map<string, Map<string, number>>();
+	for (const x of gemeinden)
+		for (const s of x.stations)
+			for (const l of stationResult(e, x, s, 0).lists) {
+				const list = people.get(l.list.name) ?? new Map<string, number>();
+				people.set(l.list.name, list);
+				for (const c of l.candidates) list.set(c.name, (list.get(c.name) ?? 0) + c.votes);
+			}
+	const { votes } = totals(e, gemeinden);
+	const quotients = [...votes].flatMap(([list, v]) =>
+		Array.from({ length: CANDIDATES }, (_, i) => ({ list, q: v / (i + 1) }))
+	);
+	const seats = new Map<string, number>();
+	for (const { list } of quotients.sort((a, b) => b.q - a.q).slice(0, SEATS))
+		seats.set(list, (seats.get(list) ?? 0) + 1);
+	return [...seats].flatMap(([list, n]) =>
+		[...people.get(list)!]
+			.sort((a, b) => b[1] - a[1])
+			.slice(0, n)
+			.map(([name]) => ({ list, name }))
+	);
+}

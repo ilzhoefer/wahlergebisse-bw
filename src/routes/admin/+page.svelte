@@ -337,7 +337,7 @@
 	const COLORS = {
 		done: 'var(--map-success-fill)',
 		in_progress: 'var(--map-progress-running)',
-		skipped: '#6f6658',
+		skipped: '#6a6154',
 		pending: 'var(--map-progress-pending)'
 	};
 	const counters = $derived([
@@ -742,7 +742,14 @@
 					</button>
 				{/if}
 			</div>
-			<div bind:this={logEl} class="log">
+			<!-- svelte-ignore a11y_no_noninteractive_tabindex -- scrollable, so the keyboard must reach it -->
+			<div
+				bind:this={logEl}
+				class="log"
+				role="region"
+				aria-label={m.admin_log_heading()}
+				tabindex="0"
+			>
 				{#if !display}
 					<p class="log-empty">{m.admin_status_none()}<br />{m.admin_status_none_hint()}</p>
 				{:else if display.log.length === 0}

@@ -485,6 +485,7 @@
 	}
 	.note a {
 		color: var(--map-accent);
+		text-decoration: underline;
 	}
 	.jumps {
 		display: grid;

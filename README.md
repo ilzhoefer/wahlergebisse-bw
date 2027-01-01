@@ -170,6 +170,22 @@ labels are translated (see `mapModeLabel`/`visualModeLabel` in `src/routes/+page
 > `rumble` depends on Drizzle v1's relations API. Upgrade the two together: drizzle-kit refuses an older
 > drizzle-orm, and a new RC may need `drizzle-kit up` to convert the snapshots in `drizzle/`.
 
+### Tests
+
+- `bun run test`: offline unit tests.
+- `bun run test:e2e`: every feature in a real browser (Playwright), plus an accessibility scan of every
+  page. Builds the app and starts it on a database of its own, `wahlergebnisse_e2e`, which is dropped and
+  created each time; your development data stays untouched. The data is invented: a small stand-in for
+  komm.one (`e2e/support/`) serves ten Gemeinden, and the tests fill the database by running real crawls
+  against it.
+
+The end-to-end tests need the development database server (`docker compose up -d db`; for another one set
+`E2E_DATABASE_URL`) and once `bunx playwright install chromium`. `bunx playwright test map --ui` runs one
+file with a viewer (after `bun run build`).
+
+Not covered: the imports from Statistik-BW and from other counting software (`statistikBw.ts`,
+`html5OpenData.ts`). `scripts/check-html5-opendata.ts` checks the latter against the live sites.
+
 ## Building
 
 ```sh

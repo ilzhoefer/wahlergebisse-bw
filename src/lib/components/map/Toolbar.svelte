@@ -107,6 +107,7 @@
 	<div class="controls">
 		<select
 			class="select select-main"
+			aria-label={m.daten_wahl_label()}
 			value={selectedElectionType}
 			onchange={(e) => onElectionChange(e.currentTarget.value)}
 		>
@@ -116,6 +117,7 @@
 		</select>
 		<select
 			class="select select-mono"
+			aria-label={m.map_wahldatum_label()}
 			value={selectedDate}
 			onchange={(e) => onDateChange(e.currentTarget.value)}
 		>
@@ -139,6 +141,7 @@
 			<span class="map-lbl" style="color: var(--map-ink-muted)">{m.map_ebene_label()}</span>
 			<select
 				class="ebene-select"
+				aria-label={m.map_ebene_label()}
 				value={selectedEbene}
 				onchange={(e) => onEbeneChange(e.currentTarget.value)}
 			>

@@ -56,7 +56,10 @@ ESLint/Prettier.
 ### Tests
 
 `tests/*.test.ts` run with `bun run test` (offline, no database); `scripts/smoke.ts` checks a running
-production build and runs in CI. Test data must never contain real people's names: no candidate or
+production build and runs in CI. `e2e/*.spec.ts` (Playwright, `bun run test:e2e`) cover every feature in
+a browser: `e2e/seed.setup.ts` crawls a fake komm.one (`e2e/support/`, invented data in `data.ts`) into a
+database of its own. Expected numbers are computed from `data.ts`, never copied from the page. A new
+feature or page needs a spec, and its page an entry in `accessibility.spec.ts`. Test data must never contain real people's names: no candidate or
 council-member names from the data, no plausible real full names. Use Mustermann-style placeholders
 (Max/Erika Mustermann); place and party names are fine.
 
