@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import * as m from '#lib/paraglide/messages.js';
+	import { APP_COMMIT, APP_VERSION } from '#lib/version.ts';
 
 	let { class: className = '' }: { class?: string } = $props();
 
@@ -14,6 +15,9 @@
 	<a href={resolve('impressum')}>{m.nav_impressum()}</a>
 	<a href={resolve('datenschutz')}>{m.nav_datenschutz()}</a>
 	<a href={SOURCE_URL} rel="noopener">{m.nav_source()}</a>
+	<a href="{SOURCE_URL}/releases" rel="noopener" title="Commit {APP_COMMIT}">
+		{m.nav_version({ version: APP_VERSION })}
+	</a>
 </nav>
 
 <style>

@@ -1,0 +1,26 @@
+name: Dependabot auto-merge
+
+# Minor and patch updates merge by themselves once the required checks have passed. Majors wait for a
+# person, and so do Drizzle and rumble: they are pinned to matching pre-releases, whose updates count
+# as patches but can break.
+on: pull_request
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  auto-merge:
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - id: meta
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+      - if: >-
+          contains(fromJSON('["version-update:semver-minor", "version-update:semver-patch"]'), steps.meta.outputs.update-type)
+          && !contains(steps.meta.outputs.dependency-names, 'drizzle')
+          && !contains(steps.meta.outputs.dependency-names, 'rumble')
+        run: gh pr merge --auto --merge "$PR_URL"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_URL: ${{ github.event.pull_request.html_url }}

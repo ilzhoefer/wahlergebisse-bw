@@ -6,6 +6,8 @@
  *
  * Run with: bun run scripts/smoke.ts [baseUrl]   (default http://localhost:3000)
  */
+import pkg from '../package.json';
+
 const base = process.argv[2] ?? 'http://localhost:3000';
 const failures: string[] = [];
 
@@ -31,7 +33,9 @@ for (const path of ['/', '/daten', '/ueber', '/impressum', '/datenschutz', '/sit
 
 await check('GET /healthz reaches the database', async () => {
 	const res = await get('/healthz');
-	return expectStatus(res, 200) ?? ((await res.text()) === 'ok' ? null : 'body is not "ok"');
+	const body = (await res.json()) as { status?: string; version?: string };
+	if (body.status !== 'ok') return `status is ${body.status}`;
+	return expectStatus(res, 200) ?? (body.version === pkg.version ? null : `v${body.version}`);
 });
 
 await check('GraphQL answers', async () => {

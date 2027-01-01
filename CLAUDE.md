@@ -29,7 +29,9 @@ tree and live only in git history.
 - `scripts/prepare-*.ts` regenerate the boundary/Wahlkreis files in `src/lib/geo/` and
   `src/lib/server/scraper/vote-districts/` from the raw inputs in `scripts/source-data/`.
 - `docker-compose.yaml` is for **local dev only** (Postgres + pgAdmin). Deployment images are built
-  and published to GHCR by `.github/workflows/publish-image.yml`; `.github/workflows/ci.yml` runs
+  and published to GHCR by `.github/workflows/publish-image.yml`, which also turns `v*` tags into
+  releases (see `CONTRIBUTING.md`; PR titles and labels are checked). The production build applies the
+  migrations itself on startup (`src/hooks.server.ts`); `.github/workflows/ci.yml` runs
   check, lint and the offline tests in `tests/` (`bun run test`).
 
 ### Domain identifiers

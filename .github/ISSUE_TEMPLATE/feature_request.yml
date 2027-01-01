@@ -1,0 +1,9 @@
+name: Idea
+description: Something that is missing (Deutsch ist auch in Ordnung)
+labels: [enhancement]
+body:
+  - type: textarea
+    attributes:
+      label: What would you like to do or see?
+    validations:
+      required: true

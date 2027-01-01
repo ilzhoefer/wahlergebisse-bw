@@ -5,7 +5,9 @@ COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile
 
 COPY . .
-RUN bun run build
+# The commit shown next to the version; .git is not in the build context.
+ARG GIT_SHA
+RUN GIT_SHA=$GIT_SHA bun run build
 
 # Vite/Rollup doesn't bundle every server dependency into build/ (rumble in particular loads its wasm
 # engine from its own package folder) — the runtime image needs a real node_modules,
@@ -21,6 +23,8 @@ ENV NODE_ENV=production
 
 COPY --from=build /app/build ./build
 COPY --from=build /app/package.json ./package.json
+# Applied by the app on startup, see src/hooks.server.ts.
+COPY --from=build /app/drizzle ./drizzle
 COPY --from=prod-deps /app/node_modules ./node_modules
 
 # The image's unprivileged user instead of root: a compromised app can't modify its own image.
