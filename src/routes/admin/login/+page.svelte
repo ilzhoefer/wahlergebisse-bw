@@ -13,7 +13,7 @@
 </svelte:head>
 
 <div class="map-root page">
-	<form method="POST" use:enhance class="card">
+	<form method="POST" {@attach enhance()} class="card">
 		<div class="brand-block">
 			<span class="logo">
 				<span class="bar" style="height: 8px"></span>

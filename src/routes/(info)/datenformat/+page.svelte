@@ -57,7 +57,7 @@
 <p>{m.datenformat_keys()}</p>
 
 {#each FILES as f (f.key)}
-	{@const file = EXPORT_FILES[f.key]}
+	{const file = $derived(EXPORT_FILES[f.key])}
 	<h2 id={f.key}>{f.label()}</h2>
 	<p class="file-name">{file.name}</p>
 	<p>{f.text()}</p>

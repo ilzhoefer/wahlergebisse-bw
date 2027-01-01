@@ -190,8 +190,7 @@
 				<span class="value-switch" role="group" aria-label={m.map_values_switch_label()}>
 					<button
 						type="button"
-						class="map-lbl"
-						class:active={!absolute}
+						class={['map-lbl', { active: !absolute }]}
 						aria-pressed={!absolute}
 						onclick={() => absolute && onToggleAbsolute()}
 					>
@@ -199,8 +198,7 @@
 					</button>
 					<button
 						type="button"
-						class="map-lbl"
-						class:active={absolute}
+						class={['map-lbl', { active: absolute }]}
 						aria-pressed={absolute}
 						onclick={() => !absolute && onToggleAbsolute()}
 					>

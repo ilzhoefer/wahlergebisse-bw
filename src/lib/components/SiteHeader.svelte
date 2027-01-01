@@ -40,8 +40,7 @@
 		{#each locales as locale (locale)}
 			<button
 				type="button"
-				class="pill"
-				class:active={getLocale() === locale}
+				class={['pill', { active: getLocale() === locale }]}
 				onclick={() => setLocale(locale)}
 			>
 				{localeLabels[locale] ?? locale}

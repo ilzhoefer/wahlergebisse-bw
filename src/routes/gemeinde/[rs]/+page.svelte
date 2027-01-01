@@ -133,7 +133,7 @@
 		{/if}
 
 		{#each g.elections as e (e.electionType)}
-			{@const b = bars(e)}
+			{const b = $derived(bars(e))}
 			<section class="card" id="wahl-{e.electionType}">
 				<div class="section-head">
 					<h2>{e.description}</h2>
@@ -171,7 +171,7 @@
 						<span class="value-switch" role="group" aria-label={m.map_values_switch_label()}>
 							<button
 								type="button"
-								class:active={!absolute}
+								class={{ active: !absolute }}
 								aria-pressed={!absolute}
 								onclick={() => (absolute = false)}
 							>
@@ -179,7 +179,7 @@
 							</button>
 							<button
 								type="button"
-								class:active={absolute}
+								class={{ active: absolute }}
 								aria-pressed={absolute}
 								onclick={() => (absolute = true)}
 							>
@@ -201,7 +201,7 @@
 					{/each}
 				</ul>
 				{#if b.restCount > 0}
-					{@const open = expanded.has(e.electionType)}
+					{const open = $derived(expanded.has(e.electionType))}
 					<button
 						type="button"
 						class="rest"
@@ -257,7 +257,7 @@
 				{/if}
 
 				{#if e.electionType === 6 && data.listJumps}
-					{@const lj = data.listJumps}
+					{const lj = $derived(data.listJumps)}
 					<h3>{m.listjump_heading({ date: fmtDate(lj.date) })}</h3>
 					<p class="note">
 						{m.listjump_gemeinde_intro({ jumped: lj.jumped.length, seats: lj.seats })}

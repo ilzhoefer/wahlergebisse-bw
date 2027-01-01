@@ -281,7 +281,7 @@
 									})}
 									{#if isOpen(kr.key)}
 										{#each kr.cities.filter(matches) as c (c.rs)}
-											<label class="row gemeinde" class:on={picked.has(c.rs)}>
+											<label class={['row gemeinde', { on: picked.has(c.rs) }]}>
 												<input
 													type="checkbox"
 													checked={picked.has(c.rs)}
@@ -308,7 +308,7 @@
 				<div class="group">
 					<span class="map-lbl" style="color: var(--map-ink)">{m.daten_datenarten_legend()}</span>
 					{#each kinds as k (k.name)}
-						<label class="kind" class:on={k.on}>
+						<label class={['kind', { on: k.on }]}>
 							<input
 								type="checkbox"
 								name={k.name}
@@ -439,8 +439,8 @@
 </div>
 
 {#snippet row(g: { level: 'land' | 'rb' | 'kreis'; key: string; name: string; cities: City[] })}
-	{@const st = stateOf(g.cities)}
-	<div class="row {g.level}" class:on={st !== 'none'}>
+	{const st = $derived(stateOf(g.cities))}
+	<div class={['row', g.level, { on: st !== 'none' }]}>
 		{#if g.level !== 'land'}
 			<button
 				type="button"

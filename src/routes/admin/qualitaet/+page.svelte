@@ -108,7 +108,7 @@
 				<section class="card">
 					<h2>
 						{s.title}
-						<span class="count" class:ok={s.items.length === 0}>{s.items.length}</span>
+						<span class={['count', { ok: s.items.length === 0 }]}>{s.items.length}</span>
 					</h2>
 					<p class="hint">{s.hint}</p>
 					{#if s.items.length === 0}

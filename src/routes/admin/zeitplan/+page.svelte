@@ -41,7 +41,7 @@
 			<h1>{m.schedule_title()}</h1>
 			<p class="hint">{m.schedule_intro()}</p>
 
-			<div class="status" class:on={data.next !== null}>
+			<div class={['status', { on: data.next !== null }]}>
 				{#if data.next}
 					{m.schedule_status_next({ time: formatBerlin(new Date(data.next)) })}
 				{:else if s?.active}
@@ -51,7 +51,7 @@
 				{/if}
 			</div>
 
-			<form method="POST" action="?/save" use:enhance class="fields">
+			<form method="POST" action="?/save" {@attach enhance()} class="fields">
 				<label>
 					<span class="map-lbl">{m.admin_crawl_electiontype_label()}</span>
 					<select class="input" name="electionType" value={defaults.electionType}>
