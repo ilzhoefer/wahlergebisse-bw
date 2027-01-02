@@ -1,6 +1,6 @@
 import { and, eq } from 'drizzle-orm';
 import type { db as DbType } from '#lib/server/db/index.ts';
-import { elections, electionParty, electionElectedCandidates } from '#lib/server/db/schema.ts';
+import { electionParty, electionElectedCandidates } from '#lib/server/db/schema.ts';
 import {
 	BASE,
 	padAgs,
@@ -11,6 +11,8 @@ import {
 	DEFAULT_PARALLEL,
 	type Logger
 } from './client';
+import { ownElections, type OwnElection } from './ownElections';
+import { inTransaction } from './transaction';
 
 type Db = typeof DbType;
 
@@ -30,6 +32,9 @@ interface SitzeResponse {
  * seats-table URL — this only works because `updateElectionDates` (unlike the R original) actually
  * persists `result_id`, see the Phase 3 plan findings.
  *
+ * A seat table replaces the members stored for its election, so nobody who has lost or given up the seat
+ * stays. Where none can be fetched, what is stored is kept.
+ *
  * `parallel` cities are processed concurrently (see `runWithConcurrency`); see `updateElectionDates`
  * for why progress ticks use a shared "started so far" counter rather than the cityList array position.
  */
@@ -41,6 +46,7 @@ export async function getElectedMembers(
 	log: Logger,
 	parallel = DEFAULT_PARALLEL
 ) {
+	const electionsByRs = await ownElections(db, date, electionTypeId);
 	let started = 0;
 	let completed = 0;
 	await runWithConcurrency(cityList, parallel, async (city) => {
@@ -72,86 +78,17 @@ export async function getElectedMembers(
 			cityStatus: 'in_progress'
 		});
 
-		const [relevantElection] = await db
-			.select()
-			.from(elections)
-			.where(
-				and(
-					eq(elections.rs, city.rs),
-					eq(elections.date, date),
-					eq(elections.electionType, electionTypeId)
-				)
-			);
-
-		if (!relevantElection) {
+		const own = electionsByRs.get(city.rs) ?? [];
+		if (own.length === 0) {
 			citySkip(`${cityLabel}: keine passende Wahl gefunden, überspringe`);
 			return;
 		}
-		if (!relevantElection.resultId) {
-			citySkip(`${cityLabel}: keine result_id vorhanden, überspringe`);
+		let stored = 0;
+		for (const election of own)
+			if (await updateMembers(db, city, election, date, electionTypeId)) stored++;
+		if (stored === 0) {
+			citySkip(`${cityLabel}: keine Sitzdaten verfügbar, überspringe`);
 			return;
-		}
-
-		const dateStr = formatDateForUrl(date);
-		const agsStr = padAgs(city.ags);
-		const { status, content } = await fetchWithFallback<SitzeResponse>(
-			`${BASE}/wahltermin-${dateStr}/${agsStr}/daten/api/wahl_${relevantElection.electionId}/ergebnis_${relevantElection.resultId}_0.json`,
-			`${BASE}/wahltermin-${dateStr}/${agsStr}/api/praesentation/wahl_${relevantElection.electionId}/ergebnis_${relevantElection.resultId}_0.json`,
-			fallbackOnNotFound
-		);
-
-		// The R original hard stop()s on a persistent 404 here — too aggressive for a ~1100-city loop, so
-		// this just logs and moves to the next city instead, like every other loop in this module.
-		if (status === 404 || !content) {
-			citySkip(`${cityLabel}: Sitzverteilung nicht verfügbar, überspringe`);
-			return;
-		}
-
-		const seats = content.Komponente?.sitze?.tabelle;
-		if (!seats) {
-			citySkip(`${cityLabel}: keine Sitzdaten vorhanden, überspringe`);
-			return;
-		}
-
-		const relevantParties = await db
-			.select({ name: electionParty.name, partyId: electionParty.partyId })
-			.from(electionParty)
-			.where(
-				and(
-					eq(electionParty.rs, city.rs),
-					eq(electionParty.electionId, relevantElection.electionId)
-				)
-			);
-
-		const headers = seats.ueberschriften;
-		const wahlvorschlagIdx = headers.indexOf('Wahlvorschlag');
-		const bewerberIdx = headers.indexOf('Bewerber');
-		const mandatIdx = headers.indexOf('Mandat');
-
-		for (const cells of seats.zeilen) {
-			const wahlvorschlag = wahlvorschlagIdx === -1 ? undefined : cells[wahlvorschlagIdx];
-			const candidateName = bewerberIdx === -1 ? undefined : cells[bewerberIdx];
-			const mandatRaw = mandatIdx === -1 ? undefined : cells[mandatIdx];
-			if (!candidateName) continue;
-
-			// Matches only on name, like the R original's `left_join(by = "Wahlvorschlag" == "name")` — if
-			// several election_party rows share a name (e.g. across votetypes/polling stations), the first
-			// match wins rather than fanning out into duplicate candidate rows.
-			const partyId = relevantParties.find((p) => p.name === wahlvorschlag)?.partyId ?? null;
-			const mandateType = mandatRaw?.replaceAll('Gewählt', 'Direktmandat') ?? null;
-
-			await db
-				.insert(electionElectedCandidates)
-				.values({
-					rs: city.rs,
-					electionType: electionTypeId,
-					date,
-					electionId: relevantElection.electionId,
-					partyId,
-					name: candidateName,
-					mandateType
-				})
-				.onConflictDoNothing();
 		}
 
 		log('', {
@@ -163,4 +100,63 @@ export async function getElectedMembers(
 			cityStatus: 'done'
 		});
 	});
+}
+
+/** Whether the election has a seat table, which then is what's stored. */
+async function updateMembers(
+	db: Db,
+	city: { rs: number; ags: number },
+	{ electionId, resultId }: OwnElection,
+	date: string,
+	electionTypeId: number
+): Promise<boolean> {
+	const base = `${BASE}/wahltermin-${formatDateForUrl(date)}/${padAgs(city.ags)}`;
+	const { content } = await fetchWithFallback<SitzeResponse>(
+		`${base}/daten/api/wahl_${electionId}/ergebnis_${resultId}_0.json`,
+		`${base}/api/praesentation/wahl_${electionId}/ergebnis_${resultId}_0.json`,
+		fallbackOnNotFound
+	);
+	const seats = content?.Komponente?.sitze?.tabelle;
+	if (!seats?.zeilen?.length) return false;
+
+	const relevantParties = await db
+		.select({ name: electionParty.name, partyId: electionParty.partyId })
+		.from(electionParty)
+		.where(and(eq(electionParty.rs, city.rs), eq(electionParty.electionId, electionId)))
+		.orderBy(electionParty.partyId);
+
+	const column = (name: string) => seats.ueberschriften.indexOf(name);
+	const [listIdx, nameIdx, mandateIdx] = [
+		column('Wahlvorschlag'),
+		column('Bewerber'),
+		column('Mandat')
+	];
+	const members = seats.zeilen
+		.filter((cells) => cells[nameIdx])
+		.map((cells) => ({
+			rs: city.rs,
+			electionType: electionTypeId,
+			date,
+			electionId,
+			// Matches only on name, like the R original's `left_join(by = "Wahlvorschlag" == "name")` — if
+			// several election_party rows share a name (e.g. across votetypes/polling stations), the first
+			// match wins rather than fanning out into duplicate candidate rows.
+			partyId: relevantParties.find((p) => p.name === cells[listIdx])?.partyId ?? null,
+			name: cells[nameIdx],
+			mandateType: cells[mandateIdx]?.replaceAll('Gewählt', 'Direktmandat') ?? null
+		}));
+	if (members.length === 0) return false;
+
+	await inTransaction(db, async (tx) => {
+		await tx
+			.delete(electionElectedCandidates)
+			.where(
+				and(
+					eq(electionElectedCandidates.rs, city.rs),
+					eq(electionElectedCandidates.electionId, electionId)
+				)
+			);
+		await tx.insert(electionElectedCandidates).values(members).onConflictDoNothing();
+	});
+	return true;
 }

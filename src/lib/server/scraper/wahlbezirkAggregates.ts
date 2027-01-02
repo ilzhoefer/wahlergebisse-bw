@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, exists } from 'drizzle-orm';
 import type { db as DbType } from '#lib/server/db/index.ts';
 import {
 	elections,
@@ -11,6 +11,7 @@ import {
 	electionResultAggregatePartyPs
 } from '#lib/server/db/schema.ts';
 import type { Logger } from './client';
+import { inTransaction } from './transaction';
 
 type Db = typeof DbType;
 
@@ -27,7 +28,17 @@ const keyOf = (name: string | null) => (name ?? '').split(' ')[0];
  * served districts' voters with a Wahlschein. An estimate — the real postal votes aren't known per
  * Urnenwahlbezirk. Party-family mapping must already exist for this election.
  */
-export async function updateWahlbezirkAggregates(
+export function updateWahlbezirkAggregates(
+	db: Db,
+	catchments: PostalCatchments,
+	date: string,
+	electionTypeId: number,
+	log: Logger
+) {
+	return inTransaction(db, (tx) => rebuildAggregates(tx, catchments, date, electionTypeId, log));
+}
+
+async function rebuildAggregates(
 	db: Db,
 	catchments: PostalCatchments,
 	date: string,
@@ -41,6 +52,7 @@ export async function updateWahlbezirkAggregates(
 				.delete(table)
 				.where(and(eq(table.rs, rs), eq(table.electionType, electionTypeId), eq(table.date, date)));
 
+		// The one with results: komm.one may list the same election without any.
 		const [election] = await db
 			.select({ electionId: elections.electionId })
 			.from(elections)
@@ -48,9 +60,22 @@ export async function updateWahlbezirkAggregates(
 				and(
 					eq(elections.rs, rs),
 					eq(elections.electionType, electionTypeId),
-					eq(elections.date, date)
+					eq(elections.date, date),
+					exists(
+						db
+							.select({ id: electionResultPs.id })
+							.from(electionResultPs)
+							.where(
+								and(
+									eq(electionResultPs.rs, elections.rs),
+									eq(electionResultPs.electionId, elections.electionId)
+								)
+							)
+					)
 				)
-			);
+			)
+			.orderBy(elections.electionId)
+			.limit(1);
 		if (!election) continue;
 		const inElection = (t: typeof electionResultPs | typeof electionResult) =>
 			and(eq(t.rs, rs), eq(t.electionId, election.electionId));

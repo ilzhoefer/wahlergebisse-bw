@@ -9,7 +9,6 @@ import { createServer } from 'node:http';
 import { html5File, statistikFile } from './fake-landtag.ts';
 import {
 	BUNDESTAG,
-	BUERGERMEISTER,
 	ELECTIONS,
 	GEMEINDEN,
 	GEMEINDERAT,
@@ -180,7 +179,7 @@ function answer(path: string): unknown {
 
 	m = /^api\/wahl_(\d+)\/(.+)\.json$/.exec(file);
 	const e = m && own.find((x) => x.id === Number(m![1]));
-	if (!m || !e || e.type === BUERGERMEISTER) return null;
+	if (!m || !e || !e.lists.length) return null;
 	if (m[2] === 'uebersicht_ebene_6_0') return uebersicht(gemeinde);
 	if (m[2] === `ergebnis_ebene_gesamt_${e.id}_0`)
 		return e.type === GEMEINDERAT ? sitze(e, [gemeinde]) : { Komponente: {} };
@@ -189,23 +188,25 @@ function answer(path: string): unknown {
 	return station ? ergebnis(e, gemeinde, station, Number(result![2])) : null;
 }
 
-/** Answers a test has put in place of the computed ones, by path (see `kommOneAnswers` in test.ts). */
+/** Answers a test has put in place of the computed ones, by path (see `kommOneAnswers` in test.ts);
+ * "/*" takes the whole server down. */
 const overrides = new Map<string, unknown>();
 
 const port = Number(process.argv[2] ?? 4010);
 createServer(async (req, res) => {
 	const path = req.url ?? '';
-	if (path === '/') return res.end('ok'); // Playwright waits for this
 	if (req.method === 'DELETE') {
 		overrides.clear();
 		return res.end();
 	}
+	if (path === '/') return res.end('ok'); // Playwright waits for this
 	if (req.method === 'PUT') {
 		let sent = '';
 		for await (const chunk of req) sent += chunk;
 		overrides.set(path, JSON.parse(sent));
 		return res.end();
 	}
+	if (overrides.has('/*')) return res.writeHead(503).end(); // komm.one is down
 	const body = overrides.has(path) ? overrides.get(path) : answer(path);
 	if (body === null) return res.writeHead(404).end();
 	res.setHeader('Content-Type', typeof body === 'string' ? 'text/plain' : 'application/json');

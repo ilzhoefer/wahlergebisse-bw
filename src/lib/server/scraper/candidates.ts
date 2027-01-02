@@ -2,6 +2,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import type { db as DbType } from '#lib/server/db/index.ts';
 import { electionCandidate } from '#lib/server/db/schema.ts';
 import type { Logger } from './client';
+import { inTransaction } from './transaction';
 
 type Db = typeof DbType;
 
@@ -20,7 +21,11 @@ export const nameKeySql = (column: ReturnType<typeof sql>) => sql`(
  * gives an elected member no list). Ballot position = row order within one station: the scraper inserts each
  * station's rows sequentially in komm.one's order, which is the ballot order.
  */
-export async function updateCandidates(db: Db, date: string, electionTypeId: number, log: Logger) {
+export function updateCandidates(db: Db, date: string, electionTypeId: number, log: Logger) {
+	return inTransaction(db, (tx) => rebuildCandidates(tx, date, electionTypeId, log));
+}
+
+async function rebuildCandidates(db: Db, date: string, electionTypeId: number, log: Logger) {
 	await db
 		.delete(electionCandidate)
 		.where(
@@ -50,7 +55,7 @@ export async function updateCandidates(db: Db, date: string, electionTypeId: num
 		),
 		tot AS (
 			SELECT election_id, rs, party_id, candidate_name, min(list_name) AS list_name,
-				sum(vote_count)::int AS votes
+				coalesce(sum(vote_count), 0)::int AS votes
 			FROM cand GROUP BY 1, 2, 3, 4
 		),
 		elected AS (
@@ -117,7 +122,19 @@ export interface MandatePerson {
  * mandate files for anyone who won a seat. Candidates left without a first name (Landtag 2016/2021
  * open-data imports mostly carry surnames only) keep the label and can't be matched to a person.
  */
-export async function updateErststimmeCandidates(
+export function updateErststimmeCandidates(
+	db: Db,
+	date: string,
+	electionTypeId: number,
+	mandates: MandatePerson[],
+	log: Logger
+) {
+	return inTransaction(db, (tx) =>
+		rebuildErststimmeCandidates(tx, date, electionTypeId, mandates, log)
+	);
+}
+
+async function rebuildErststimmeCandidates(
 	db: Db,
 	date: string,
 	electionTypeId: number,
@@ -134,8 +151,7 @@ export async function updateErststimmeCandidates(
 		WITH el AS (
 			SELECT election_id, rs FROM elections WHERE election_type = ${electionTypeId} AND date = ${date}
 		),
-		-- The mapping repeats whole-Gemeinde rows (ps_id null), and a Gemeinde split across Wahlkreise
-		-- has one per Wahlkreis — so, like updateAggregateDistrict: station rows where a Gemeinde has
+		-- A Gemeinde split across Wahlkreise has a whole-Gemeinde row (ps_id null) per Wahlkreis — so, like updateAggregateDistrict: station rows where a Gemeinde has
 		-- them, else its whole-Gemeinde Wahlkreis if there's exactly one.
 		map AS (
 			SELECT DISTINCT rs, ps_id, district_id FROM election_vote_district_mapping
@@ -163,7 +179,7 @@ export async function updateErststimmeCandidates(
 			SELECT r.rs, r.election_id, r.party_id, r.label,
 				coalesce(r.district_id, (SELECT min(l.district_id) FROM lbl l
 					WHERE l.rs = r.rs AND l.election_id = r.election_id AND l.label = r.label)) AS district_id,
-				sum(r.vote_count)::int AS votes
+				coalesce(sum(r.vote_count), 0)::int AS votes
 			FROM r GROUP BY 1, 2, 3, 4, 5
 		),
 		-- Gemeinden imported from Kreis open data label Erststimmen by party only ("CDU"); a party has

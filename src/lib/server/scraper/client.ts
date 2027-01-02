@@ -24,6 +24,9 @@ export const DEFAULT_PARALLEL = 1;
  * so callers can report per-worker progress that stays in the same position instead of jumping around
  * as different items happen to be in flight. `onSlotIdle` fires once a slot's worker has pulled the last
  * item off the queue and has nothing left to do, so callers can clean up that slot's UI state.
+ *
+ * Once a `worker` call fails no further item is started, and the error is only passed on when the calls
+ * still in flight have ended: the caller then gives up the crawl lock, and nothing may write after that.
  */
 export async function runWithConcurrency<T>(
 	items: readonly T[],
@@ -33,14 +36,20 @@ export async function runWithConcurrency<T>(
 ): Promise<void> {
 	const limit = Math.max(1, Math.min(Math.floor(concurrency) || 1, items.length || 1));
 	let cursor = 0;
+	const errors: unknown[] = [];
 	async function runWorker(slot: number) {
-		while (cursor < items.length) {
+		while (cursor < items.length && errors.length === 0) {
 			const item = items[cursor++];
-			await worker(item, slot);
+			try {
+				await worker(item, slot);
+			} catch (err) {
+				errors.push(err);
+			}
 		}
 		onSlotIdle?.(slot);
 	}
 	await Promise.all(Array.from({ length: limit }, (_, slot) => runWorker(slot)));
+	if (errors.length > 0) throw errors[0];
 }
 
 /** A municipality's outcome within the step currently looping over it. */

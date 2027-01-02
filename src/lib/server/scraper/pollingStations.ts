@@ -1,6 +1,6 @@
-import { and, eq, isNotNull, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import type { db as DbType } from '#lib/server/db/index.ts';
-import { elections, pollingStations } from '#lib/server/db/schema.ts';
+import { pollingStations } from '#lib/server/db/schema.ts';
 import {
 	BASE,
 	padAgs,
@@ -13,6 +13,7 @@ import {
 	DEFAULT_PARALLEL,
 	type Logger
 } from './client';
+import { dropUnusedElections, ownElections } from './ownElections';
 
 type Db = typeof DbType;
 
@@ -20,7 +21,7 @@ interface UebersichtResponse {
 	tabelle: {
 		zeilen: {
 			label: string;
-			statusString: string;
+			statusString?: string;
 			link?: { id: string };
 		}[];
 	};
@@ -32,7 +33,8 @@ interface WahlraumResponse {
 	barrierefrei?: string;
 }
 
-/** Port of get_polling_station_election_city. */
+/** Port of get_polling_station_election_city. A station already stored only has its counting status
+ * brought up to date, which tells getResultsCity whether to fetch its result again. */
 export async function getPollingStationElectionCity(
 	db: Db,
 	params: {
@@ -40,13 +42,12 @@ export async function getPollingStationElectionCity(
 		ags: number;
 		rs: number;
 		date: string;
-		skipProcessed: boolean;
 		cityLabel: string;
 		slot: number;
 	},
 	log: Logger
 ) {
-	const { electionId, ags, rs, date, skipProcessed, cityLabel, slot } = params;
+	const { electionId, ags, rs, date, cityLabel, slot } = params;
 	const dateStr = formatDateForUrl(date);
 	const agsStr = padAgs(ags);
 
@@ -56,27 +57,19 @@ export async function getPollingStationElectionCity(
 		fallbackOnContentNull
 	);
 	const wahlbezirke = content?.tabelle?.zeilen;
-	if (!wahlbezirke) {
+	if (!Array.isArray(wahlbezirke)) {
 		log(`Fehler beim Abrufen der Wahlbezirke für rs=${rs}`, undefined, 'warn');
 		return;
 	}
 
-	if (skipProcessed) {
-		const existing = await db
-			.select({ count: sql<number>`count(*)::int` })
-			.from(pollingStations)
-			.where(
-				and(
-					eq(pollingStations.rs, rs),
-					eq(pollingStations.date, date),
-					eq(pollingStations.electionId, electionId)
-				)
-			);
-		if ((existing[0]?.count ?? 0) === wahlbezirke.length) {
-			log(`rs=${rs}: alle Wahlbezirke bereits aktuell, überspringe`);
-			return;
-		}
-	}
+	const existing = new Map(
+		(
+			await db
+				.select({ psId: pollingStations.psId, status: pollingStations.status })
+				.from(pollingStations)
+				.where(and(eq(pollingStations.rs, rs), eq(pollingStations.electionId, electionId)))
+		).map((p) => [p.psId, p.status])
+	);
 
 	const tickEvery = progressEvery(wahlbezirke.length);
 	for (const [i, wahlbezirk] of wahlbezirke.entries()) {
@@ -104,14 +97,29 @@ export async function getPollingStationElectionCity(
 		const match = wahlbezirk.link ? /[^_]+$/.exec(wahlbezirk.link.id) : null;
 		const psId = match ? Number(match[0]) : NaN;
 		if (!Number.isFinite(psId)) continue;
+		const status = wahlbezirk.statusString ?? '';
+		if (existing.has(psId)) {
+			if (status !== existing.get(psId))
+				await db
+					.update(pollingStations)
+					.set({ status })
+					.where(
+						and(
+							eq(pollingStations.rs, rs),
+							eq(pollingStations.electionId, electionId),
+							eq(pollingStations.psId, psId)
+						)
+					);
+			continue;
+		}
 
-		const { status, content: meta } = await fetchWithFallback<WahlraumResponse>(
+		const { status: metaStatus, content: meta } = await fetchWithFallback<WahlraumResponse>(
 			`${BASE}/wahltermin-${dateStr}/${agsStr}/daten/api/wahlraum_${psId}.json`,
 			`${BASE}/wahltermin-${dateStr}/${agsStr}/api/praesentation/wahlraum_${psId}.json`,
 			fallbackOnNotOk
 		);
 
-		const isPostal = status !== 200;
+		const isPostal = metaStatus !== 200;
 		const address = isPostal ? null : `${meta?.strasse_hnr ?? ''} ${meta?.plz_ort ?? ''}`.trim();
 		const description = isPostal ? null : (meta?.barrierefrei ?? null);
 
@@ -125,7 +133,8 @@ export async function getPollingStationElectionCity(
 				description,
 				date,
 				isPostal,
-				electionId
+				electionId,
+				status
 			})
 			.onConflictDoNothing();
 	}
@@ -143,10 +152,11 @@ export async function getPollingStationsElection(
 	cityList: { rs: number; ags: number; name: string | null }[],
 	electionTypeId: number,
 	date: string,
-	skipProcessed: boolean,
 	log: Logger,
 	parallel = DEFAULT_PARALLEL
 ) {
+	await dropUnusedElections(db, date, electionTypeId, log);
+	const electionsByRs = await ownElections(db, date, electionTypeId);
 	let started = 0;
 	let completed = 0;
 	await runWithConcurrency(
@@ -167,21 +177,8 @@ export async function getPollingStationsElection(
 				cityStatus: 'in_progress'
 			});
 
-			const [relevantElection] = await db
-				.select({ electionId: elections.electionId })
-				.from(elections)
-				.where(
-					and(
-						eq(elections.rs, city.rs),
-						eq(elections.date, date),
-						eq(elections.electionType, electionTypeId),
-						// No result_id: not from the JSON API but the html5/Kreis open-data imports, whose
-						// data the JSON endpoints lack or only partly have (no postal districts).
-						isNotNull(elections.resultId)
-					)
-				);
-
-			if (!relevantElection) {
+			const own = electionsByRs.get(city.rs) ?? [];
+			if (own.length === 0) {
 				log(
 					`${cityLabel}: keine passende Wahl gefunden, überspringe`,
 					{
@@ -197,19 +194,12 @@ export async function getPollingStationsElection(
 				return;
 			}
 
-			await getPollingStationElectionCity(
-				db,
-				{
-					electionId: relevantElection.electionId,
-					ags: city.ags,
-					rs: city.rs,
-					date,
-					skipProcessed,
-					cityLabel,
-					slot
-				},
-				log
-			);
+			for (const { electionId } of own)
+				await getPollingStationElectionCity(
+					db,
+					{ electionId, ags: city.ags, rs: city.rs, date, cityLabel, slot },
+					log
+				);
 
 			log('', {
 				level: 'city',

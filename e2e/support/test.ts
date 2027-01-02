@@ -111,6 +111,10 @@ export async function kommOneAnswers(path: string, body: unknown) {
 	const res = await fetch(KOMM_ONE_URL + path, { method: 'PUT', body: JSON.stringify(body) });
 	expect(res.ok).toBe(true);
 }
+/** What the fake komm.one answers at the moment, to change a part of it. */
+export const kommOneAnswer = async (path: string) => (await fetch(KOMM_ONE_URL + path)).json();
+/** Nothing is answered any more, until `resetKommOne`. */
+export const kommOneIsDown = () => kommOneAnswers('/*', true);
 export const resetKommOne = () => fetch(KOMM_ONE_URL, { method: 'DELETE' });
 
 /** When an election's last crawl ended. */

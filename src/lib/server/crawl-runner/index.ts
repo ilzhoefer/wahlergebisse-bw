@@ -197,7 +197,10 @@ export async function startCrawl(params: {
 			await db
 				.update(crawlRun)
 				.set({ status: 'error', error: message, finishedAt, cityStatus: runStatus })
-				.where(eq(crawlRun.id, row.id));
+				.where(eq(crawlRun.id, row.id))
+				// Often the database itself is what failed. Nothing awaits this function, so an error
+				// from here would end the whole process.
+				.catch((e) => console.error(`crawl ${row.id}: could not store that it failed:`, e));
 		} finally {
 			releaseTaskLock();
 			notify();

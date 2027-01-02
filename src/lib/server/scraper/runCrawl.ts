@@ -15,6 +15,7 @@ import { getElectedMembers } from './electedMembers';
 import { importKreisOpenData } from './kreisOpenData';
 import { importHtml5OpenData, mapJsonStationsToWahlkreise } from './html5OpenData';
 import { resetElectionData } from './resetElectionData';
+import { assertSourceAnswers } from './sourceCheck';
 import { hasStatistikBwSource, importStatistikBw } from './statistikBw';
 import { updateWahlbezirkAggregates, type PostalCatchments } from './wahlbezirkAggregates';
 
@@ -44,8 +45,7 @@ const STUTTGART_DISTRICTS: Record<string, StuttgartDistrictRow[]> = {
 };
 
 // Every non-Stuttgart municipality's Gemeinde -> Wahlkreis assignment (see
-// `scripts/prepare-vote-districts.ts`) — Landtagswahl reuses the 2021 assignment for 2016 too, since
-// BW's Landtags-Wahlkreise haven't been redrawn since 1996.
+// `scripts/prepare-vote-districts.ts`).
 const VOTE_DISTRICT_DATA: Record<string, VoteDistrictRow[]> = {
 	'2016-03-13': voteDistricts20160313 as VoteDistrictRow[],
 	'2021-03-14': voteDistricts20210314 as VoteDistrictRow[],
@@ -98,10 +98,10 @@ export async function remapPartyFamilies(db: Db, params: CrawlParams, log: Logge
 	await neutralizeCentralCountPlaceholders(db, params.date, params.electionTypeId, log);
 	await unifyPartyIds(db, params.date, params.electionTypeId, log);
 	await updatePartyFamily(db, params.date, params.electionTypeId, true, log);
-	await updateAggregateParty(db, params.date, params.electionTypeId, true, log);
 	const districtRows = STUTTGART_DISTRICTS[params.date];
 	if (districtRows)
 		await updateMappingStuttgart(db, districtRows, params.date, params.electionTypeId, log);
+	await updateAggregateParty(db, params.date, params.electionTypeId, true, log);
 	const postal = WAHLBEZIRK_POSTAL[params.date];
 	if (postal) await updateWahlbezirkAggregates(db, postal, params.date, params.electionTypeId, log);
 }
@@ -157,6 +157,7 @@ export async function runCrawl(db: Db, params: CrawlParams, log: Logger) {
 	// Not counted as one of the 8 steps (keeps the step total constant regardless of this flag) — a
 	// one-off cleanup before the normal sequence starts, not a stage of it.
 	if (params.fullRun) {
+		await assertSourceAnswers(db, params.date, params.electionTypeId, cityList);
 		await resetElectionData(db, params.date, params.electionTypeId, log);
 	}
 	if (hasStatistikBwSource(params.date, params.electionTypeId))
@@ -169,15 +170,7 @@ export async function runCrawl(db: Db, params: CrawlParams, log: Logger) {
 	await setElectionType(db, log);
 
 	stepTick('Wahlbezirke abrufen');
-	await getPollingStationsElection(
-		db,
-		cityList,
-		params.electionTypeId,
-		params.date,
-		true,
-		log,
-		parallel
-	);
+	await getPollingStationsElection(db, cityList, params.electionTypeId, params.date, log, parallel);
 
 	stepTick('Ergebnisse abrufen');
 	await getResultsCity(db, cityList, params.date, params.electionTypeId, true, log, parallel);
@@ -216,10 +209,8 @@ export async function runCrawl(db: Db, params: CrawlParams, log: Logger) {
 	stepTick('Parteifamilien zuordnen');
 	await updatePartyFamily(db, params.date, params.electionTypeId, true, log);
 
-	stepTick('Aggregate berechnen');
-	await updateAggregateParty(db, params.date, params.electionTypeId, true, log);
-
 	stepTick('Stuttgart-Wahlkreiszuordnung aktualisieren');
+	// Before the aggregates: the Wahlkreis ones read its assignment of Stuttgart's Wahlbezirke.
 	// The ps-level postal/in-person mapping and its meta/party aggregates (what the Wahlbezirk map
 	// reads) apply to every election type sharing this date — only the Bundestag/Landtag *district*
 	// numbers inside updateMappingStuttgart are type-specific, and that's already handled there.
@@ -233,6 +224,9 @@ export async function runCrawl(db: Db, params: CrawlParams, log: Logger) {
 			);
 		}
 	}
+
+	stepTick('Aggregate berechnen');
+	await updateAggregateParty(db, params.date, params.electionTypeId, true, log);
 
 	stepTick('Gewählte Mitglieder abrufen');
 	// Kreistag members are only published per Landkreis, not per Gemeinde.

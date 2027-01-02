@@ -2,6 +2,7 @@ import { and, eq, ilike, like, or, sql } from 'drizzle-orm';
 import type { db as DbType } from '#lib/server/db/index.ts';
 import { elections, electionParty, electionPartyFamily, party } from '#lib/server/db/schema.ts';
 import type { Logger } from './client';
+import { inTransaction } from './transaction';
 
 type Db = typeof DbType;
 
@@ -26,7 +27,17 @@ const LONG_NAME_ALIASES: Record<number, string[]> = {
  * family's "DIE LINKE", "FREIE WÄHLERVEREINIGUNG" vs. "Freie Wähler"). Whatever still has no family
  * afterwards goes to a catch-all family instead of silently dropping out of every aggregate.
  */
-export async function updatePartyFamily(
+export function updatePartyFamily(
+	db: Db,
+	date: string,
+	electionTypeId: number,
+	override: boolean,
+	log: Logger
+) {
+	return inTransaction(db, (tx) => assignFamilies(tx, date, electionTypeId, override, log));
+}
+
+async function assignFamilies(
 	db: Db,
 	date: string,
 	electionTypeId: number,

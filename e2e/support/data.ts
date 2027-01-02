@@ -12,6 +12,7 @@ export const BUNDESTAG = 2;
 export const LANDTAG = 3;
 export const EUROPA = 1;
 export const BUERGERMEISTER = 7;
+export const ORTSCHAFTSRAT = 8;
 
 export interface Gemeinde {
 	rs: number;
@@ -256,13 +257,59 @@ export const ELECTIONS: Election[] = [
 		lists: [],
 		votetypes: ONE_VOTE,
 		swing: []
-	}
+	},
+	{
+		// Neither a boundary file nor a list of the Wahlkreise's Gemeinden exists for it.
+		id: 32,
+		type: BUNDESTAG,
+		date: '2017-09-24',
+		title: 'Bundestagswahl',
+		gemeinden: [GEMEINDEN[5], GEMEINDEN[0]],
+		lists: PARTIES,
+		votetypes: TWO_VOTES,
+		swing: [0, 0, 0, 0, 0]
+	},
+	// Several elections of one type on one day: a mayor's runoff, filed under the first round's day …
+	...[
+		{ id: 53, title: 'Stichwahl Bürgermeisterwahl', names: ['Max', 'Erika'], swing: [0, 30] },
+		{ id: 52, title: 'Bürgermeisterwahl', names: ['Max', 'Erika', 'Max'], swing: [20, 0, 0] }
+	].map(({ names, ...e }): Election => ({
+		...e,
+		type: BUERGERMEISTER,
+		date: '2022-10-16',
+		gemeinden: [GEMEINDEN[3]],
+		lists: names.map((n, i) => ({
+			name: `${n} Mustermann-OB${i + 1}`,
+			long: `${n} Mustermann-OB${i + 1}`,
+			color: '#8a7f6d',
+			weight: 30
+		})),
+		votetypes: ONE_VOTE
+	})),
+	// … and the Ortschaften of a Gemeinde, each with its own lists in its own order.
+	...[
+		{ id: 61, title: 'Ortschaftsratswahl Musterdorf', lists: [LOCAL[4], PARTIES[0]] },
+		{
+			id: 62,
+			title: 'Ortschaftsratswahl Musterhausen',
+			lists: [{ ...LOCAL[4], name: 'Dorfliste', long: 'Dorfliste' }, LOCAL[4], PARTIES[0]]
+		}
+	].map((e): Election => ({
+		...e,
+		type: ORTSCHAFTSRAT,
+		date: '2022-10-16',
+		gemeinden: [GEMEINDEN[3]],
+		votetypes: ONE_VOTE,
+		swing: e.lists.map(() => 0)
+	}))
 ];
 
 /** Crawled before the specs run. The Europawahl is left for the spec that crawls through the admin page,
- * the Regionalwahl for recrawl.spec.ts. */
+ * the Regionalwahl and those without one of their own here for recrawl.spec.ts. */
 export const SEEDED = ELECTIONS.filter(
-	(e) => ![EUROPA, REGIONALWAHL, BUERGERMEISTER].includes(e.type)
+	(e) =>
+		![EUROPA, REGIONALWAHL, BUERGERMEISTER, ORTSCHAFTSRAT].includes(e.type) &&
+		e.date !== '2017-09-24'
 );
 
 export const electionOf = (type: number, date: string) =>

@@ -984,7 +984,9 @@ async function getSplitLists(
 		grain === 'kreis'
 			? sql.raw(`rpad(substr(${alias}.rs::text, 1, 4), 11, '0')::bigint`)
 			: sql.raw(`${alias}.rs`);
-	const listKey = grain === 'kreis' ? sql`ep.name` : sql`er.party_id`;
+	// So has every Ortschaft's election of an Ortschaftsratswahl (types 8 and 10, see ownElections).
+	const byName = grain === 'kreis' || electionType === 8 || electionType === 10;
+	const listKey = byName ? sql`ep.name` : sql`er.party_id`;
 	const incomparable = ballots ? await getIncomparable(db, electionType, date) : [];
 	const ofKind = ballots
 		? sql`JOIN polling_stations ps ON ps.rs = er.rs AND ps.election_id = er.election_id

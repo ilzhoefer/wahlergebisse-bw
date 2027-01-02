@@ -9,6 +9,7 @@ import {
 	type Logger
 } from './client';
 import { nameKeySql } from './candidates';
+import { inTransaction } from './transaction';
 
 type Db = typeof DbType;
 const KREISTAG = 5;
@@ -31,18 +32,10 @@ interface SitzeResponse {
  * its Gemeinden's rows — to a Kreis-level result whose seat table lists every member with list,
  * Wahlkreis and mandate. Each member is recorded for every Gemeinde whose results contain them (list
  * and name within the Kreis) — i.e. every Gemeinde of their Wahlkreis — with that Gemeinde's
- * party_id, like the Gemeinderat rows.
+ * party_id, like the Gemeinderat rows. A Kreis's list replaces what is stored for it; where none can be
+ * fetched, that is kept.
  */
 export async function getElectedKreistagMembers(db: Db, date: string, log: Logger) {
-	await db
-		.delete(electionElectedCandidates)
-		.where(
-			and(
-				eq(electionElectedCandidates.electionType, KREISTAG),
-				eq(electionElectedCandidates.date, date)
-			)
-		);
-
 	// One Kreistagswahl per Landkreis: its election id and the Kreis's 4-digit rs prefix.
 	const kreise = (await db.execute(sql`
 		SELECT DISTINCT election_id, left(lpad(rs::text, 11, '0'), 4) AS kreis
@@ -72,7 +65,7 @@ export async function getElectedKreistagMembers(db: Db, date: string, log: Logge
 			fallbackOnNotFound
 		);
 		const table = content?.Komponente?.sitze?.tabelle;
-		if (!table?.zeilen.length) {
+		if (!table?.zeilen?.length) {
 			log(`Kreis ${ags}: keine Liste der Gewählten veröffentlicht, überspringe`, undefined, 'warn');
 			continue;
 		}
@@ -101,7 +94,18 @@ export async function getElectedKreistagMembers(db: Db, date: string, log: Logge
 		// ponytail: matched by list + name within the Kreis — two namesakes on one list in different
 		// Wahlkreise would both count as elected; match per Wahlkreis page if that ever shows up.
 		// `::text::json`: with a bare `::json` the driver would encode the string as JSON a second time.
-		const [row] = (await db.execute(sql`
+		const matched = await inTransaction(db, async (tx) => {
+			await tx
+				.delete(electionElectedCandidates)
+				.where(
+					and(
+						eq(electionElectedCandidates.electionType, KREISTAG),
+						eq(electionElectedCandidates.date, date),
+						eq(electionElectedCandidates.electionId, electionId),
+						sql`left(lpad(${electionElectedCandidates.rs}::text, 11, '0'), 4) = ${kreis}`
+					)
+				);
+			const [row] = (await tx.execute(sql`
 			WITH m AS (
 				SELECT * FROM json_to_recordset(${JSON.stringify(members)}::text::json)
 					AS m(list text, name text, mandate text)
@@ -128,7 +132,8 @@ export async function getElectedKreistagMembers(db: Db, date: string, log: Logge
 			)
 			SELECT count(DISTINCT (name, list))::int AS n FROM matched
 		`)) as unknown as { n: number }[];
-		const matched = row?.n ?? 0;
+			return row?.n ?? 0;
+		});
 		total += matched;
 		log(
 			`Kreis ${ags}: ${matched} von ${members.length} Gewählten zugeordnet`,
