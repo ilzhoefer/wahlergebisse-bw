@@ -1,9 +1,12 @@
+import { readFileSync } from 'node:fs';
 import maplibre from 'maplibre-gl/package.json' with { type: 'json' };
 import {
 	BOEBLINGEN,
 	BUNDESTAG,
 	GEMEINDEN,
 	GEMEINDERAT,
+	GOEPPINGEN,
+	KARLSRUHE,
 	LANDTAG,
 	OPEN_DATA_GEMEINDE,
 	STUTTGART,
@@ -11,17 +14,45 @@ import {
 	elected,
 	inWahlkreis,
 	onlyBallots,
-	totals
+	totals,
+	type Gemeinde
 } from './support/data.ts';
-import { expect, openMap, partyRow, pct, statusLine, test } from './support/test.ts';
+import type { Page } from '@playwright/test';
+import {
+	areaAt,
+	expect,
+	onQuery,
+	openMap,
+	partyRow,
+	pct,
+	statusLine,
+	test
+} from './support/test.ts';
+import { partyColorScale } from '../src/lib/map/colors.ts';
 
 const btw25 = electionOf(BUNDESTAG, '2025-02-23');
 const btw21 = electionOf(BUNDESTAG, '2021-09-26');
 const gr24 = electionOf(GEMEINDERAT, '2024-06-09');
+const ltw26 = electionOf(LANDTAG, '2026-03-08');
+const ltw21 = electionOf(LANDTAG, '2021-03-14');
 const BTW = 'wahl=2&datum=2025-02-23';
 const GR = 'wahl=6&datum=2024-06-09';
+const LTW = 'wahl=3&datum=2026-03-08';
 const KREIS_BB = [GEMEINDEN[1], GEMEINDEN[2], GEMEINDEN[3]];
 const heading = 'h1, h2, .name';
+const electionSelect = (page: Page) => page.getByLabel('Wahl', { exact: true });
+/** The change a party's row shows, once it is there: "+5,1 Pkt." → 5.1 */
+async function shownChange(page: Page, party: string) {
+	const change = partyRow(page, party).locator('.pct');
+	await expect(change).toContainText(/\d.* Pkt/);
+	return Number(/-?[\d,]+/.exec(await change.innerText())![0].replace(',', '.'));
+}
+/** The Landtagswahl 2026's Wahlbezirke in the boundary files. */
+const wahlbezirke26 = (
+	JSON.parse(readFileSync('src/lib/geo/wahlbezirke-2026-03-08.json', 'utf8')) as {
+		features: { properties: { gemeinde: number | string; name: string } }[];
+	}
+).features.map((f) => f.properties);
 
 test('the start page shows an election', async ({ page }) => {
 	await openMap(page, '');
@@ -143,14 +174,11 @@ test('Veränderung compares with the chosen election', async ({ page }) => {
 		totals(btw25, [BOEBLINGEN], 1).share('AfD') - totals(btw21, [BOEBLINGEN], 1).share('AfD');
 	expect(change).toBeGreaterThan(5);
 	// Shares are rounded after subtracting, or before: both are within 0.1.
-	const shown = await partyRow(page, 'AfD').locator('.pct').innerText();
-	expect(Number(/[\d,]+/.exec(shown)![0].replace(',', '.'))).toBeCloseTo(change, 0);
+	expect(await shownChange(page, 'AfD')).toBeCloseTo(change, 0);
 });
 
 test.describe('Briefwahl', () => {
 	const ZWEITSTIMME = 1;
-	const ltw = electionOf(LANDTAG, '2026-03-08');
-	const LTW = 'wahl=3&datum=2026-03-08';
 	for (const { area, query, election, places } of [
 		{
 			area: 'a Gemeinde',
@@ -165,7 +193,7 @@ test.describe('Briefwahl', () => {
 		{
 			area: 'a Wahlkreis',
 			query: `${LTW}&ebene=Wahlkreis&wk=1`,
-			election: ltw,
+			election: ltw26,
 			places: inWahlkreis(1, GEMEINDEN)
 		}
 	])
@@ -393,5 +421,299 @@ test.describe('on election night', () => {
 		const reloaded = page.waitForEvent('load');
 		await page.clock.runFor('06:00');
 		await reloaded;
+	});
+});
+
+test.describe('after a change, nothing of the view before stays', () => {
+	/** Holds back the first answer that `matches` until `release`, which waits for its arrival. */
+	async function holdBack(
+		page: Page,
+		name: string,
+		matches: (variables: Record<string, unknown>) => boolean
+	) {
+		let open = () => {};
+		const gate = new Promise<void>((resolve) => (open = resolve));
+		const late: Promise<unknown>[] = [];
+		await onQuery(page, name, async (route, variables) => {
+			if (!matches(variables)) return route.fallback();
+			const answer = route.fetch();
+			const done = gate.then(async () => route.fulfill({ response: await answer }));
+			late.push(done);
+			return done;
+		});
+		return {
+			held: () => late.length,
+			release: async () => {
+				open();
+				await Promise.all(late);
+				// The page has to have worked it in before anything can be said to be unaffected.
+				await page.waitForTimeout(500);
+			}
+		};
+	}
+
+	test('a late answer for the Erststimmen', async ({ page }) => {
+		const first = await holdBack(page, 'RegionBreakdowns', (v) => v.voteType === '0');
+		await openMap(page, `${BTW}&stimme=e`);
+		await expect.poll(first.held).toBeGreaterThan(0);
+		await page.getByRole('button', { name: /^Zweit/ }).click();
+		const [erst, zweit] = [0, 1].map((v) => totals(btw25, GEMEINDEN, v).share('SPD'));
+		expect(erst.toFixed(1)).not.toBe(zweit.toFixed(1));
+		const spd = partyRow(page, 'SPD');
+		await expect(spd).toContainText('%');
+		const shown = await spd.innerText();
+		await first.release();
+		expect(await spd.innerText()).toBe(shown);
+	});
+
+	test('a late answer with the parties', async ({ page }) => {
+		const first = await holdBack(page, 'Parties', (v) => v.electionType === BUNDESTAG);
+		await openMap(page, `${BTW}&modus=hochburg&partei=CDU`);
+		await expect.poll(first.held).toBeGreaterThan(0);
+		await electionSelect(page).selectOption({ label: 'Gemeinderatswahl' });
+		const parties = page.getByLabel('Partei', { exact: true }).locator('option');
+		await expect(parties.filter({ hasText: 'Wählervereinigungen' })).toHaveCount(1);
+		await first.release();
+		await expect(parties.filter({ hasText: 'AfD' })).toHaveCount(0);
+		await expect(parties.filter({ hasText: 'Wählervereinigungen' })).toHaveCount(1);
+	});
+
+	test('the Wahlbezirke of another election', async ({ page }) => {
+		const names = new Set(wahlbezirke26.map((p) => p.name));
+		await openMap(page, `${BTW}&stimme=z&gebiet=${STUTTGART.rs}`);
+		await expect.poll(() => areaAt(page, 0.5, 0.5)).toMatch(/\d{3}-\d\d$/);
+		expect(names).not.toContain(await areaAt(page, 0.5, 0.5));
+		await electionSelect(page).selectOption({ label: 'Landtagswahl' });
+		await expect(statusLine(page)).toContainText('08.03.2026');
+		await expect.poll(async () => names.has((await areaAt(page, 0.5, 0.5)) ?? '')).toBe(true);
+	});
+
+	test('a city opens into the Wahlbezirke it has now', async ({ page }) => {
+		const KONSTANZ = 83355004043;
+		const count = wahlbezirke26.filter((p) => Number(p.gemeinde) === KONSTANZ).length;
+		expect(count).toBeGreaterThan(0);
+		await openMap(page, `${BTW}&gebiet=${KONSTANZ}`);
+		await expect(statusLine(page)).toContainText('Tiefste Ebene');
+		await electionSelect(page).selectOption({ label: 'Landtagswahl' });
+		await expect(statusLine(page)).toContainText(new RegExp(`^${count} Wahlbezirke`, 'i'));
+	});
+
+	test('the colours, if the new ones fail to load', async ({ page }) => {
+		await openMap(page, `${BTW}&modus=hochburg&partei=CDU`);
+		const gradient = page.locator('.legend .gradient');
+		await expect(gradient).toBeVisible();
+		await onQuery(page, 'RegionData', (route) => route.fulfill({ status: 500 }));
+		await page.getByLabel('Partei', { exact: true }).selectOption('SPD');
+		await expect(gradient).toHaveCount(0);
+	});
+});
+
+test('a page opened while the map still loads stays open', async ({ page }) => {
+	let arrive = () => {};
+	const boundaries = new Promise<void>((resolve) => (arrive = resolve));
+	let answer = () => {};
+	const data = new Promise<void>((resolve) => (answer = resolve));
+	await page.route(/gemeinde[^/]*\.json/, async (route) => {
+		await boundaries;
+		await route.continue();
+	});
+	await page.route(/\/daten\/__data\.json/, async (route) => {
+		await data;
+		await route.continue();
+	});
+	await openMap(page, `${GR}&gebiet=${BOEBLINGEN.rs}&werte=anteil`);
+	const asked = page.waitForRequest(/\/daten\/__data\.json/);
+	await page.getByRole('link', { name: 'CSV', exact: true }).click();
+	await asked;
+	// Now the region of the link can be shown, which changes the address.
+	arrive();
+	await expect(page.locator('.panel h2')).toHaveText(/^Böblingen/);
+	await page.waitForTimeout(300);
+	answer();
+	await expect(page).toHaveURL(/\/daten$/);
+});
+
+test('a region coarser than the Ebene shows its result', async ({ page }) => {
+	await openMap(page, `${GR}&ebene=Gemeinde&gebiet=81150000000`);
+	await expect(partyRow(page, 'CDU')).toContainText(pct(totals(gr24, KREIS_BB).share('CDU')));
+	// Briefwahl asks for both kinds of votes separately.
+	await openMap(page, `${GR}&ebene=Gemeinde&gebiet=81150000000&modus=briefwahl&partei=CDU`);
+	for (const kind of ['urne', 'brief'] as const)
+		await expect(partyRow(page, 'CDU').locator('.secondary')).toContainText(
+			pct(totals(gr24, onlyBallots(kind, KREIS_BB)).share('CDU'))
+		);
+});
+
+test.describe('a party is the same under another name', () => {
+	test('a local list counts for its family', async ({ page }) => {
+		await openMap(page, `${GR}&modus=hochburg&partei=Wählervereinigungen&gebiet=${BOEBLINGEN.rs}`);
+		await expect.poll(() => areaAt(page, 0.5, 0.5)).toMatch(/^Böblingen/);
+		await expect(page.locator('.hover-card .metric-value')).toHaveText(
+			pct(totals(gr24, [BOEBLINGEN]).share('Musterliste'))
+		);
+	});
+
+	test('a joint list compares with its partner', async ({ page }) => {
+		// Nobody in the seeded data has a joint list: give the CDU's of 2019 a partner.
+		await onQuery(page, 'RegionBreakdowns', async (route, { date }) => {
+			if (date !== '2019-05-26') return route.fallback();
+			const body = await (await route.fetch()).text();
+			return route.fulfill({
+				contentType: 'application/json',
+				body: body.replaceAll('"partyName":"CDU"', '"partyName":"CDU/Musterpartei"')
+			});
+		});
+		await openMap(page, `${GR}&modus=veraenderung&partei=CDU&gebiet=${BOEBLINGEN.rs}`);
+		const [was, now] = [electionOf(GEMEINDERAT, '2019-05-26'), gr24].map((e) =>
+			totals(e, [BOEBLINGEN]).share('CDU')
+		);
+		await expect(partyRow(page, 'CDU')).toContainText(pct(was));
+		expect(await shownChange(page, 'CDU')).toBeCloseTo(now - was, 0);
+		await expect.poll(() => areaAt(page, 0.5, 0.5)).toMatch(/^Böblingen/);
+		await expect(page.locator('.hover-card .metric-value')).toHaveText(/Pkt/);
+	});
+});
+
+test('Zweitstimmen compare with the one vote of an election without them', async ({ page }) => {
+	await openMap(page, `${LTW}&stimme=z&modus=veraenderung&partei=CDU&gebiet=${BOEBLINGEN.rs}`);
+	const was = totals(ltw21, [BOEBLINGEN]).share('CDU');
+	const now = totals(ltw26, [BOEBLINGEN], 1).share('CDU');
+	await expect(partyRow(page, 'CDU')).toContainText(pct(was));
+	expect(await shownChange(page, 'CDU')).toBeCloseTo(now - was, 0);
+	await expect(page.getByText(/2021 gab es nur eine Stimme.*Zweitstimmen/)).toBeVisible();
+	// The colours come from a query of their own.
+	await expect(page.locator('.legend')).toContainText(/Pkt/);
+});
+
+test("a small party's candidate isn't called an independent", async ({ page }) => {
+	await openMap(page, `${LTW}&stimme=e&gebiet=${BOEBLINGEN.rs}`);
+	// The Musterliste has no party family of its own.
+	await expect(partyRow(page, 'Sonstige')).toContainText('Mustermann-W5K6');
+	await expect(page.getByText('Einzelbewerber')).toHaveCount(0);
+});
+
+test('the Hochburg legend has the colours of the map', async ({ page }) => {
+	await openMap(page, `${BTW}&modus=hochburg&partei=SPD`);
+	const scale = partyColorScale([0, 100], '#ff0000');
+	const rgb = (hex: string) =>
+		`rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(', ')})`;
+	await expect(page.locator('.legend .gradient')).toHaveCSS(
+		'background-image',
+		`linear-gradient(to right, ${rgb(scale(0)!)}, ${rgb(scale(100)!)})`
+	);
+});
+
+test("the colour scale leaves out Wahlbezirke that aren't on the map", async ({ page }) => {
+	await openMap(page, `${LTW}&stimme=z&modus=hochburg&partei=GRÜNE&gebiet=${STUTTGART.rs}`);
+	const share = (gemeinden: Gemeinde[]) => totals(ltw26, gemeinden, 1).share('GRÜNE');
+	const wahlbezirk = (g: Gemeinde, urn: number, postal: number) =>
+		share([{ ...g, stations: [g.stations[urn], g.stations[postal]] }]);
+	const drawn = [
+		...[0, 2, 4, 6].map((i) => wahlbezirk(STUTTGART, i, i + 1)),
+		share(KREIS_BB),
+		share([GOEPPINGEN]),
+		share([KARLSRUHE]),
+		share(GEMEINDEN.slice(6, 8)),
+		share(GEMEINDEN.slice(8))
+	];
+	await expect(page.locator('.legend .gradient-labels')).toHaveText(
+		new RegExp(`^${Math.min(...drawn).toFixed(0)} %\\s*${Math.max(...drawn).toFixed(0)} %$`)
+	);
+});
+
+test('the areas are there without the base map', async ({ page }) => {
+	await page.route('https://tiles.openfreemap.org/**', (route) => route.abort());
+	await openMap(page, GR);
+	await expect.poll(() => areaAt(page, 0.5, 0.5)).toMatch(/^Regierungsbezirk/);
+});
+
+test.describe('a link brings back', () => {
+	/** Opens the page's link anew. The page writes its state into the address again with the next change,
+	 * so what it didn't take from the link is gone from there. */
+	async function reopen(page: Page) {
+		const before = new URL(page.url()).searchParams;
+		await page.goto(page.url());
+		await expect(page.locator('canvas.maplibregl-canvas')).toBeVisible();
+		await page.waitForLoadState('networkidle');
+		await page.getByRole('button', { name: 'Stimmen', exact: true }).click();
+		await expect(page).toHaveURL(/werte=absolut/);
+		before.set('werte', 'absolut');
+		const sorted = (p: URLSearchParams) => [...p].sort();
+		expect(sorted(new URL(page.url()).searchParams)).toEqual(sorted(before));
+	}
+
+	test('the place shown next to the Wahlkreise', async ({ page }) => {
+		await openMap(page, `${BTW}&stimme=z&gebiet=${BOEBLINGEN.rs}`);
+		await expect(page.locator('.panel h2')).toHaveText(/^Böblingen/);
+		await page.getByLabel('Ebene').selectOption('Wahlkreis');
+		await expect(page).toHaveURL(/ebene=Wahlkreis/);
+		await expect(page).toHaveURL(new RegExp(`gebiet=${BOEBLINGEN.rs}`));
+		await reopen(page);
+		await expect(statusLine(page)).toContainText(/^38 Wahlkreis/i);
+		await expect(page.locator('.panel h2')).toHaveText(/^Böblingen/);
+		const votes = totals(btw25, [BOEBLINGEN], 1).votes.get('CDU')!;
+		await expect(partyRow(page, 'CDU')).toContainText(votes.toLocaleString('de-DE'));
+	});
+
+	test('the Stimme behind Stimmensplitting', async ({ page }) => {
+		await openMap(page, `${BTW}&stimme=z&modus=splitting&partei=CDU`);
+		await expect(page).toHaveURL(/stimme=z/);
+		await reopen(page);
+		await page.getByRole('button', { name: /^\s*Stärkste Partei/ }).click();
+		await expect(page.getByText('Zweitstimmen · Landeslisten')).toBeVisible();
+	});
+
+	test('every region drilled into', async ({ page }) => {
+		await openMap(page, GR);
+		const canvas = page.locator('canvas.maplibregl-canvas');
+		await expect.poll(() => areaAt(page, 0.5, 0.5)).not.toBeNull();
+		const box = (await canvas.boundingBox())!;
+		await canvas.click({ position: { x: box.width / 2, y: box.height / 2 } });
+		await expect(page).toHaveURL(/gebiet=8\d0{9}/);
+		const first = new URL(page.url()).searchParams.get('gebiet')!;
+		// Another Regierungsbezirk next to it, which is still whole.
+		await expect(async () => {
+			for (const [x, y] of [
+				[0.03, 0.5],
+				[0.97, 0.5],
+				[0.5, 0.03],
+				[0.5, 0.97],
+				[0.1, 0.1],
+				[0.9, 0.9]
+			])
+				if ((await areaAt(page, x, y))?.startsWith('Regierungsbezirk')) {
+					await canvas.click({ position: { x: box.width * x, y: box.height * y } });
+					break;
+				}
+			await expect(page).toHaveURL(new RegExp(`offen=${first}`), { timeout: 500 });
+		}).toPass();
+		await reopen(page);
+	});
+
+	test('the open list and the single small ones', async ({ page }) => {
+		// More lists than the panel shows at once.
+		await onQuery(page, 'RegionBreakdowns', async (route) => {
+			const response = await route.fetch();
+			const json = await response.json();
+			for (const b of json.data.regionBreakdowns)
+				for (let i = 1; i <= 8; i++)
+					b.rows.push({
+						...b.rows[0],
+						partyName: `Kleinliste ${i}`,
+						votePercent: 0.1,
+						seats: null
+					});
+			return route.fulfill({ response, json });
+		});
+		await openMap(page, `${GR}&gebiet=${BOEBLINGEN.rs}`);
+		await partyRow(page, 'CDU').getByRole('button', { name: /CDU/ }).click();
+		await page.getByRole('button', { name: /^Sonstige/ }).click();
+		await expect(partyRow(page, 'Kleinliste 8')).toBeVisible();
+		await expect(page).toHaveURL(/liste=CDU/);
+		await expect(page).toHaveURL(/sonstige=1/);
+		await reopen(page);
+		await expect(partyRow(page, 'Kleinliste 8')).toBeVisible();
+		const [first] = elected(gr24, [BOEBLINGEN]).filter((p) => p.list === 'CDU');
+		await expect(page.getByRole('link', { name: first.name })).toBeVisible();
 	});
 });

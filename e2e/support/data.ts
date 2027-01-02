@@ -7,6 +7,7 @@
 
 export const GEMEINDERAT = 6;
 export const KREISTAG = 5;
+export const REGIONALWAHL = 4;
 export const BUNDESTAG = 2;
 export const LANDTAG = 3;
 export const EUROPA = 1;
@@ -195,6 +196,16 @@ export const ELECTIONS: Election[] = [
 		swing: [0, 0, 0, 3, 0]
 	},
 	{
+		id: 24,
+		type: REGIONALWAHL,
+		date: '2024-06-09',
+		title: 'Regionalwahl',
+		gemeinden: GEMEINDEN.slice(0, 5),
+		lists: LOCAL,
+		votetypes: ONE_VOTE,
+		swing: [1, 0, 0, 0, 0]
+	},
+	{
 		id: 31,
 		type: BUNDESTAG,
 		date: '2021-09-26',
@@ -248,8 +259,11 @@ export const ELECTIONS: Election[] = [
 	}
 ];
 
-/** Crawled before the specs run. The Europawahl is left for the spec that crawls through the admin page. */
-export const SEEDED = ELECTIONS.filter((e) => ![EUROPA, BUERGERMEISTER].includes(e.type));
+/** Crawled before the specs run. The Europawahl is left for the spec that crawls through the admin page,
+ * the Regionalwahl for recrawl.spec.ts. */
+export const SEEDED = ELECTIONS.filter(
+	(e) => ![EUROPA, REGIONALWAHL, BUERGERMEISTER].includes(e.type)
+);
 
 export const electionOf = (type: number, date: string) =>
 	ELECTIONS.find((e) => e.type === type && e.date === date)!;
