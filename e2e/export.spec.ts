@@ -118,6 +118,19 @@ test('a day that does not exist is refused, not a server error', async ({ reques
 	}
 });
 
+test('numbers too large for the database are refused, not a server error', async ({ request }) => {
+	const tooLarge = '99999999999999999999';
+	const live = await request.get(`/api/live?wahl=${tooLarge}&datum=2024-06-09`);
+	expect(live.status()).toBe(400);
+	expect((await request.get(`/daten/export/${tooLarge}/2024-06-09.zip`)).status()).toBe(404);
+	const valid = { rs: String(BOEBLINGEN.rs), electionType: '6', date: '2024-06-09', meta: 'on' };
+	for (const wrong of [{ rs: tooLarge }, { electionType: tooLarge }]) {
+		const form = { ...valid, ...wrong };
+		const post = await request.post('/daten/export', { form, headers: { Origin: ORIGIN } });
+		expect(post.status()).toBe(400);
+	}
+});
+
 test('the fixed link has every file and the sources', async ({ request }) => {
 	const res = await request.get('/daten/export/6/2024-06-09.zip');
 	expect(res.status()).toBe(200);

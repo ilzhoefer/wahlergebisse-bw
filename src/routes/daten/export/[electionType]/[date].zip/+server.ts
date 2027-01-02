@@ -7,6 +7,7 @@ import { getElectionTypes, getGemeindenWithData } from '#lib/server/map/queries.
 import { exportFiles, type ExportKind } from '#lib/server/csv-export/exportFiles.ts';
 import { withExportSlot } from '#lib/server/csv-export/exportSlot.ts';
 import { hasStatistikBwSource } from '#lib/server/scraper/statistikBw.ts';
+import { isElectionTypeId } from '#lib/electionTypeId.ts';
 import { isIsoDate } from '#lib/isoDate.ts';
 import { formatDate } from '#lib/formatDate.ts';
 import { formatBerlin } from '#lib/berlinTime.ts';
@@ -20,8 +21,8 @@ import type { RequestHandler } from './$types';
  */
 export const GET: RequestHandler = async ({ params, url }) => {
 	const { date } = params;
-	if (!/^\d+$/.test(params.electionType) || !isIsoDate(date)) error(404);
 	const electionType = Number(params.electionType);
+	if (!isElectionTypeId(electionType) || !isIsoDate(date)) error(404);
 
 	const [rsList, types, [lastRun]] = await Promise.all([
 		getGemeindenWithData(db, electionType, date),

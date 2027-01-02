@@ -4,6 +4,7 @@ import { db } from '#lib/server/db/index.ts';
 import { crawlRun, crawlSchedule, electionType } from '#lib/server/db/schema.ts';
 import { getSchedule, nextScheduledRun } from '#lib/server/scheduler.ts';
 import { fromBerlinLocal } from '#lib/berlinTime.ts';
+import { isElectionTypeId } from '#lib/electionTypeId.ts';
 import { isIsoDate } from '#lib/isoDate.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -42,7 +43,7 @@ export const actions: Actions = {
 		const startsAt = fromBerlinLocal(String(form.get('startsAt') ?? ''));
 		const endsAt = fromBerlinLocal(String(form.get('endsAt') ?? ''));
 		if (
-			!Number.isInteger(type) ||
+			!isElectionTypeId(type) ||
 			!isIsoDate(date) ||
 			!Number.isInteger(interval) ||
 			interval < 5 ||
