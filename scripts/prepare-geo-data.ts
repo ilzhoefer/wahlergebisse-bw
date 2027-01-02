@@ -14,9 +14,10 @@ import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import proj4 from 'proj4';
+import * as turf from '@turf/turf';
 // @ts-expect-error -- mapshaper ships no types
 import mapshaper from 'mapshaper';
-import { fitToOutline, simplify, type GeoJSON } from './geo-utils';
+import { fitToOutline, simplify, type Geometry, type GeoJSON } from './geo-utils';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SRC = path.resolve(__dirname, 'source-data');
@@ -114,6 +115,26 @@ function write(name: string, geojson: GeoJSON) {
 	);
 }
 
+/** The source has the Wahlkreise of 2013; the one change since (from the Bundestagswahl 2017 on) is that
+ * Weissach belongs to Ludwigsburg (265) instead of Böblingen (260). */
+function moveWeissach(wahlkreise: GeoJSON, gemeinden: GeoJSON): GeoJSON {
+	const fc = (...fs: unknown[]) =>
+		turf.featureCollection(fs as Parameters<typeof turf.union>[0]['features']);
+	const weissach = gemeinden.features.find((f) => f.properties.rs === 81150052052);
+	return {
+		...wahlkreise,
+		features: wahlkreise.features.map((f) => {
+			const moved =
+				f.properties.ref === '260'
+					? turf.difference(fc(f, weissach))
+					: f.properties.ref === '265'
+						? turf.union(fc(f, weissach))
+						: null;
+			return moved ? { ...f, geometry: moved.geometry as Geometry } : f;
+		})
+	};
+}
+
 async function main() {
 	// --- Baden_Wuerttemberg_small.geojson: split by admin level via de:regionalschluessel length ---
 	const bw = readGeoJSON('Baden_Wuerttemberg_small.geojson');
@@ -163,7 +184,7 @@ async function main() {
 	}
 
 	// --- Bundestag.geojson: Wahlkreis polygons for Bundestagswahl, keyed by `ref` ---
-	const bundestag = readGeoJSON('Bundestag.geojson');
+	const bundestag = moveWeissach(readGeoJSON('Bundestag.geojson'), gemeinde);
 	write('wahlkreis-bundestag.json', pickProperties(await simplify(bundestag, 15), ['ref', 'name']));
 
 	// --- Landtag_BW.geojson: Wahlkreis polygons for Landtagswahl, EPSG:31467 -> WGS84.
