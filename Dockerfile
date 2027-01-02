@@ -5,9 +5,10 @@ COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile
 
 COPY . .
-# The commit shown next to the version; .git is not in the build context.
+# The version and commit the app shows, see version.ts; .git is not in the build context.
+ARG APP_VERSION
 ARG GIT_SHA
-RUN GIT_SHA=$GIT_SHA bun run build
+RUN APP_VERSION=$APP_VERSION GIT_SHA=$GIT_SHA bun run build
 
 # Vite/Rollup doesn't bundle every server dependency into build/ (rumble in particular loads its wasm
 # engine from its own package folder) — the runtime image needs a real node_modules,

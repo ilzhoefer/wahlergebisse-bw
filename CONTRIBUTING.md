@@ -27,13 +27,12 @@ Before pushing, run `bun run check`, `bun run lint` and `bun run test`. CI also 
 Version numbers follow [Semantic Versioning](https://semver.org): patch for fixes, minor for features,
 major when whoever runs the app has to change something.
 
-1. Raise the version in a PR: `npm version minor --no-git-tag-version` (or `patch`, `major`).
-2. Once it is merged, tag `main`:
+The tag is the version, there is no other place to change. Once everything is merged, tag `main`:
 
-   ```sh
-   git switch main && git pull
-   git tag "v$(jq -r .version package.json)" && git push origin --tags
-   ```
+```sh
+git switch main && git pull
+git tag v1.2.3 && git push origin v1.2.3
+```
 
 CI then tests the tag, publishes the Docker image as `1.2.3`, `1.2` and `latest`, and creates the GitHub
 release. A tag like `v1.3.0-rc.1` becomes a pre-release and doesn't move `latest`.

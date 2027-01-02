@@ -1,4 +1,4 @@
-import pkg from '../package.json' with { type: 'json' };
+import { releaseVersion } from '../version.ts';
 import type { Page } from '@playwright/test';
 import {
 	ALPHABETICAL_LIST,
@@ -419,7 +419,7 @@ test('the privacy policy names the host the map loads from', async ({ page, base
 
 test('the footer shows the version', async ({ page }) => {
 	await page.goto('/daten');
-	await expect(page.getByRole('link', { name: `Version ${pkg.version}` })).toBeVisible();
+	await expect(page.getByRole('link', { name: `Version ${releaseVersion()}` })).toBeVisible();
 });
 
 test('link previews describe the shared view', async ({ request }) => {
