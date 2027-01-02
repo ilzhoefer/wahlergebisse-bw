@@ -608,5 +608,18 @@
 	"datenformat_col_local_quorum": "Votes an answer needs at least (20% of those eligible). Empty for mayoral elections.",
 	"datenformat_col_local_quorum_reached": "true if the majority reached the quorum.",
 	"datenformat_col_local_option": "Name of the person, or \"Ja\"/\"Nein\" (yes/no).",
-	"datenformat_col_local_won": "true for the person elected or the answer with the majority."
+	"datenformat_col_local_won": "true for the person elected or the answer with the majority.",
+	"admin_pages_label": "Result pages since 2026",
+	"admin_pages_hint": "\"Refresh dates\" does not find new dates here. The search asks every municipality for this day and takes about a minute.",
+	"admin_pages_date": "Election day",
+	"admin_pages_search": "Search this day",
+	"admin_pages_url": "Address of a result page",
+	"admin_pages_add": "Import page",
+	"admin_pages_stored": "Result imported: {name}, {date}",
+	"admin_pages_empty": "The page has no result yet.",
+	"admin_pages_known": "This result is already stored from the old interface.",
+	"admin_pages_not_found": "There is no result page at this address.",
+	"admin_pages_bad_url": "This is not the address of a mayoral election or referendum on wahlergebnisse.komm.one.",
+	"admin_pages_unreachable": "The page could not be read.",
+	"datenformat_col_local_turnout": "Turnout in percent. For referendums since 2026 the source gives only this, not the number of those eligible."
 }

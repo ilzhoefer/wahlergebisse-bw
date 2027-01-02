@@ -17,10 +17,12 @@ import {
 	LEONBERG,
 	OPEN_DATA_GEMEINDE,
 	ORTSCHAFTSRAT,
+	PAGE_VOTES,
 	REGIONALWAHL,
 	STUTTGART,
 	elected,
 	electionOf,
+	pagePath,
 	stationResult,
 	totals,
 	whole,
@@ -703,4 +705,99 @@ test('the app survives a crawl whose end it cannot store', async ({ page }) => {
 	}
 	// And the next one can start.
 	await crawl(page.request, electionOf(EUROPA, '2024-06-09'));
+});
+
+test.describe('result pages since 2026', () => {
+	test.use({ actionTimeout: 15_000 });
+	const { first, runoff, question } = PAGE_VOTES;
+	const named = (name: string) => name.split(', ').reverse().join(' ');
+	// Days that exist only here would be counted by the tests above if this file runs again.
+	test.afterAll(async () => {
+		await query(async (sql) => {
+			for (const table of ['election_candidate', 'local_vote', 'elections'])
+				await sql`DELETE FROM ${sql(table)} WHERE election_id < 0`;
+			return [];
+		});
+	});
+
+	test('a typed-in day is searched in every Gemeinde, and the runoff recognised', async ({
+		page
+	}) => {
+		test.slow(); // Two crawls.
+		await page.goto('/admin');
+		await page.getByLabel('Wahlart').selectOption({ label: 'Bürgermeisterwahl' });
+		// The runoff first: the order must not matter.
+		for (const e of [runoff, first]) {
+			await page.getByLabel('Wahltag').fill(e.date);
+			await page.getByRole('button', { name: 'Tag absuchen' }).click();
+			const last = () =>
+				query(
+					(sql) => sql`SELECT date::text, status, city_status->${String(LEONBERG.rs)} AS city
+						FROM crawl_run ORDER BY id DESC LIMIT 1`
+				);
+			await expect
+				.poll(last, { timeout: 60_000 })
+				.toEqual([{ date: e.date, status: 'done', city: 'done' }]);
+			await expect(page.getByRole('button', { name: 'Tag absuchen' })).toBeEnabled();
+		}
+		// The new days can be chosen now, without loading the page again.
+		await page.getByRole('combobox', { name: /^Gemeinde/ }).selectOption(String(LEONBERG.rs));
+		await expect(page.getByLabel('Wahldatum').locator('option')).toHaveCount(2);
+
+		await page.goto(`/gemeinde/${LEONBERG.rs}`);
+		const rounds = page.locator('#wahl-7').getByRole('article');
+		await expect(rounds).toHaveCount(2);
+		for (const [i, e] of [runoff, first].entries()) {
+			const r = whole(e, LEONBERG);
+			await expect(rounds.nth(i)).toContainText(e.date.split('-').reverse().join('.'));
+			await expect(rounds.nth(i)).toContainText(pct((r.voters / r.eligible) * 100));
+			for (const [name, votes] of r.votes) {
+				const row = rounds
+					.nth(i)
+					.getByRole('listitem')
+					.filter({ hasText: named(name) });
+				await expect(row).toContainText(votes.toLocaleString('de-DE'));
+			}
+		}
+		const [[winner]] = [...whole(runoff, LEONBERG).votes].sort((a, b) => b[1] - a[1]);
+		await expect(rounds.nth(0)).toContainText('Stichwahl');
+		await expect(rounds.nth(0)).toContainText(`Gewählt: ${named(winner)}`);
+		await expect(rounds.nth(1)).not.toContainText('Gewählt:');
+	});
+
+	test('a page whose address cannot be guessed is added by it', async ({ page }) => {
+		await page.goto('/admin');
+		await page.getByLabel('Wahlart').selectOption({ label: 'Bürgerentscheid' });
+		const add = async (url: string) => {
+			await page.getByLabel('Adresse einer Ergebnisseite').fill(url);
+			await page.getByRole('button', { name: 'Seite übernehmen' }).click();
+		};
+		await add(`https://example.org${pagePath(question)}index.html`);
+		await expect(page.getByText('Das ist keine Adresse')).toBeVisible();
+		await add(`${KOMM_ONE_URL}${pagePath({ ...question, slot: '7' })}index.html`);
+		await expect(page.getByText('gibt es keine Ergebnisseite')).toBeVisible();
+		await add(`${KOMM_ONE_URL}${pagePath(question)}index.html`);
+		await expect(page.getByText(`Ergebnis übernommen: ${BOEBLINGEN.name}`)).toBeVisible();
+
+		await page.goto(`/gemeinde/${BOEBLINGEN.rs}`);
+		const section = page.locator('#wahl-9');
+		const r = whole(question, BOEBLINGEN);
+		await expect(section).toContainText(question.question!);
+		await expect(section).toContainText(pct((r.votes.get('Ja')! / r.valid) * 100));
+		// Published without the number of those entitled to vote.
+		await expect(section).toContainText(pct((r.voters / r.eligible) * 100));
+		await expect(section).toContainText(
+			`Quorum von ${Math.ceil(r.eligible * 0.2).toLocaleString('de-DE')} Stimmen erreicht`
+		);
+	});
+
+	test('only an admin can add a page', async ({ browser }) => {
+		const visitor = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+		const res = await visitor.request.post('/admin/result-page', {
+			data: { url: `${KOMM_ONE_URL}${pagePath(question)}index.html` },
+			maxRedirects: 0
+		});
+		expect(res.ok()).toBe(false);
+		await visitor.close();
+	});
 });

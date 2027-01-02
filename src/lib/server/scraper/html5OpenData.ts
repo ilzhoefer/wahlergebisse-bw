@@ -30,6 +30,14 @@ const ENTITIES: Record<string, string> = {
 	gt: '>',
 	ndash: '–',
 	mdash: '–',
+	hellip: '…',
+	euro: '€',
+	bdquo: '„',
+	ldquo: '“',
+	rdquo: '”',
+	sbquo: '‚',
+	lsquo: '‘',
+	rsquo: '’',
 	...Object.fromEntries(LATIN1.map((n, i) => [n, String.fromCharCode(160 + i)]))
 };
 

@@ -131,7 +131,9 @@ test('the CSV has a line per candidate and answer', async ({ request }) => {
 	const mayors = await csv('buergermeister');
 	expect(mayors).toHaveLength(1 + first.lists.length + runoff.lists.length);
 	const r = whole(runoff, HERRENBERG);
-	expect(mayors.at(-1)).toContain(`${r.eligible},${r.voters},${r.invalid},${r.valid},,,`);
+	expect(mayors.at(-1)).toContain(
+		`${r.eligible},${r.voters},${(r.voters / r.eligible) * 100},${r.invalid},${r.valid},,,`
+	);
 	expect(
 		(await csv('buergerentscheid')).filter((l) => l.includes(question.question!))
 	).toHaveLength(2);

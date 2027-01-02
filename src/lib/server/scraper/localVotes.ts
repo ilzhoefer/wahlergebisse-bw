@@ -45,7 +45,15 @@ export interface GesamtergebnisResponse {
 
 export type LocalVoteResult = Pick<
 	typeof localVote.$inferInsert,
-	'question' | 'eligible' | 'voters' | 'invalid' | 'valid' | 'options' | 'complete'
+	| 'question'
+	| 'quorum'
+	| 'eligible'
+	| 'voters'
+	| 'turnout'
+	| 'invalid'
+	| 'valid'
+	| 'options'
+	| 'complete'
 >;
 
 /** Null if the file has no result (yet). */
@@ -87,6 +95,21 @@ export function parseLocalVote(
 export function runoffDate(datumString: string | null | undefined): string | null {
 	const m = /\/ *(\d\d)\.(\d\d)\.(\d{4})/.exec(datumString ?? '');
 	return m ? `${m[3]}-${m[2]}-${m[1]}` : null;
+}
+
+/** Adds a round, or replaces what is stored of it. */
+export function storeLocalVote(
+	db: Db,
+	key: { rs: number; electionId: number },
+	values: Omit<typeof localVote.$inferInsert, 'id' | 'rs' | 'electionId'>
+) {
+	return inTransaction(db, async (tx) => {
+		await tx
+			.insert(localVote)
+			.values({ ...key, ...values })
+			.onConflictDoUpdate({ target: [localVote.electionId, localVote.rs], set: values });
+		if (values.electionType === BUERGERMEISTERWAHL) await storeCandidates(tx, key, values);
+	});
 }
 
 /** For the candidate pages and the search. */
@@ -184,13 +207,7 @@ export async function updateLocalVotes(
 			runoff,
 			sourceUrl: `${termin}/praesentation/ergebnis.html?wahl_id=${e.electionId}&stimmentyp=0&id=${e.resultId}`
 		};
-		await inTransaction(db, async (tx) => {
-			await tx
-				.insert(localVote)
-				.values({ rs: e.rs, electionId: e.electionId, ...values })
-				.onConflictDoUpdate({ target: [localVote.electionId, localVote.rs], set: values });
-			if (electionTypeId === BUERGERMEISTERWAHL) await storeCandidates(tx, e, values);
-		});
+		await storeLocalVote(db, { rs: e.rs, electionId: e.electionId }, values);
 		stored++;
 	});
 	log(`${stored} von ${wanted.length} Gesamtergebnissen gespeichert`);

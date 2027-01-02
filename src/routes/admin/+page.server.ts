@@ -6,7 +6,8 @@ import {
 	electionType,
 	elections,
 	cities,
-	electionResult
+	electionResult,
+	localVote
 } from '#lib/server/db/schema.ts';
 import { maxParallelism } from '#lib/server/crawl-runner/index.ts';
 import { BASE as KOMM_ONE_BASE } from '#lib/server/scraper/client.ts';
@@ -80,7 +81,8 @@ export const load: PageServerLoad = async () => {
 		})
 		.from(elections)
 		.where(
-			sql`exists (select 1 from ${electionResult} where ${electionResult.electionId} = ${elections.electionId} and ${electionResult.rs} = ${elections.rs})`
+			sql`exists (select 1 from ${electionResult} where ${electionResult.electionId} = ${elections.electionId} and ${electionResult.rs} = ${elections.rs})
+				or exists (select 1 from ${localVote} where ${localVote.electionId} = ${elections.electionId} and ${localVote.rs} = ${elections.rs})`
 		)
 		.groupBy(elections.date, elections.electionType);
 	const withDataByKey = new Map(

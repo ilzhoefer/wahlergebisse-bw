@@ -30,6 +30,9 @@ What works today:
   per party family, turnout over time, the current Gemeinderat and its Listenspringer. Listed in `/sitemap.xml`.
 - **Candidate pages** (`/kandidat/[name]`): every Gemeinderat/Kreistag candidacy under a name, with
   list position, votes, rank within the list and whether elected.
+- **Votes on a day of their own** (`/vor-ort`): the latest Bürgermeisterwahl or Bürgerentscheid of every
+  Gemeinde on a map: who was elected, what was decided and whether the quorum was reached. All rounds
+  and questions are on the Gemeinde pages, and as CSV on `/daten`.
 - **Listenspringer** (`/listenspringer`): how many Gemeinderat seats went to candidates from
   further down their list, the biggest jumps and the Gemeinden with the most.
 - **About, Impressum, Datenschutz** (`/ueber`, `/impressum`, `/datenschutz`), linked from the map's
@@ -41,7 +44,9 @@ What works today:
 - **Admin** (`/admin`, password from `ADMIN_PASSWORD`): starts a crawl for one election date and
   type, with live per-city progress. It runs the discovery, results, open-data import and
   aggregation steps in order. Bürgermeister- and Ortschaftsratswahlen and Bürgerentscheide, which
-  Gemeinden hold on days of their own, can be crawled for all known dates in one go. `/admin/qualitaet` checks an election for missing or inconsistent
+  Gemeinden hold on days of their own, can be crawled for all known dates in one go. Since February 2026 there is no list of their
+  days: a day is typed in and searched in every Gemeinde, or a result page is added by its address.
+  `/admin/qualitaet` checks an election for missing or inconsistent
   data; `/admin/zeitplan` re-runs a crawl on a schedule for election night This needs a single server
   instance, because the scheduler and the crawl lock live in the process.
 
@@ -78,6 +83,9 @@ elections on komm.one.
   source. Most Gemeinden publish their results through Komm.ONE's votemanager. The crawler reads its
   JSON API (election dates, polling stations, results per polling station, candidates, elected
   members), see `src/lib/server/scraper/`.
+- **komm.one result pages since 2026** (`src/lib/server/scraper/resultPages.ts`): Bürgermeisterwahlen and
+  Bürgerentscheide, which the API above no longer gets. Static HTML or an app with its content as JSON;
+  there is no index, so the crawler tries the usual addresses of a day.
 - **komm.one html5 open-data exports**: CSVs from the same portal, used for Gemeinden or elections
   that the JSON API doesn't cover or leaves empty (e.g. Landtagswahl 2016), see `html5OpenData.ts`.
 - **Kreis open data on komm.one**: for small Gemeinden that don't publish on their own; their

@@ -46,6 +46,7 @@
 		complete: m.datenformat_col_local_complete,
 		votesEligible: m.datenformat_col_votes_eligible,
 		voters: m.datenformat_col_voters,
+		turnout: m.datenformat_col_local_turnout,
 		invalidBallots: m.datenformat_col_invalid_ballots,
 		validBallots: m.datenformat_col_valid_ballots,
 		quorum: m.datenformat_col_local_quorum,

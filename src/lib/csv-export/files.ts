@@ -10,6 +10,7 @@ export const LOCAL_VOTE_COLUMNS = [
 	'complete',
 	'votesEligible',
 	'voters',
+	'turnout',
 	'invalidBallots',
 	'validBallots',
 	'quorum',

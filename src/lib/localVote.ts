@@ -10,7 +10,8 @@ export interface VoteFigures {
 }
 
 /** Ballot lines that stand for no one in particular: write-ins and the sum of the smallest. */
-export const isPerson = (name: string): boolean => !/^(freie zeile|sonstige)/i.test(name.trim());
+export const isPerson = (name: string): boolean =>
+	!/^(freie zeile|sonstige|wähler ?benannte)/i.test(name.trim());
 
 /** Who was elected mayor (§ 45 GemO): more than half of the valid votes, in the runoff the most. Null
  * while counting, if nobody was, or if the runoff is a tie, which the source can't say who won by lot. */
@@ -55,5 +56,8 @@ export const newestFirst = (
 	b.electionId - a.electionId;
 
 /** Turnout in %. */
-export const turnoutOf = (v: { eligible: number | null; voters: number | null }): number | null =>
-	v.eligible && v.voters !== null ? (v.voters / v.eligible) * 100 : null;
+export const turnoutOf = (v: {
+	eligible: number | null;
+	voters: number | null;
+	turnout: number | null;
+}): number | null => (v.eligible && v.voters !== null ? (v.voters / v.eligible) * 100 : v.turnout);
