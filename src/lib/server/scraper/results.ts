@@ -94,7 +94,7 @@ interface StationResult {
  * Port of `parse_number(x, locale = locale(decimal_mark = ","))`: strips anything that isn't a digit,
  * comma, minus or dot, drops `.` (thousands separator) and treats `,` as the decimal point.
  */
-function parseGermanNumber(value: string | undefined): number | null {
+export function parseGermanNumber(value: string | undefined): number | null {
 	if (value === undefined) return null;
 	const cleaned = value
 		.replace(/[^0-9,.-]/g, '')

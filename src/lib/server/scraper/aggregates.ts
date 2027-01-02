@@ -13,6 +13,7 @@ import {
 	electionResultAggregateMetaDistrict,
 	electionResultAggregatePartyDistrict
 } from '#lib/server/db/schema.ts';
+import { isLocalVote } from '#lib/electionTypeId.ts';
 import type { Logger } from './client';
 import { inTransaction } from './transaction';
 
@@ -389,7 +390,11 @@ async function aggregate(
 			);
 	}
 
-	for (const grain of ['gemeinde', 'kreis', 'regierungsbezirk'] as const) {
+	// Mayors and questions of different Gemeinden don't add up to anything.
+	const grains = isLocalVote(electionTypeId)
+		? (['gemeinde'] as const)
+		: (['gemeinde', 'kreis', 'regierungsbezirk'] as const);
+	for (const grain of grains) {
 		log(`Aggregation für Ebene "${grain}" berechnen`);
 		await insertMetaRegionAggregate(db, electionTypeId, date, grain);
 		await insertPartyRegionAggregate(db, electionTypeId, date, grain);

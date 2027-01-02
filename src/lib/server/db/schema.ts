@@ -729,6 +729,59 @@ export const crawlRun = pgTable('crawl_run', {
 	finishedAt: timestamp('finished_at', { withTimezone: true })
 });
 
+/** One answer (or person) of a `localVote`, in the order of the source. */
+export interface LocalVoteOption {
+	name: string;
+	votes: number;
+	color: string | null;
+}
+
+/**
+ * Bürgermeisterwahlen and Bürgerentscheide: the result of the whole Gemeinde, one row per round. Unlike
+ * `election_result`, which has a single election per Gemeinde, type and day, it also has the runoffs.
+ * Who won and whether the quorum was reached follows from these figures, see src/lib/localVote.ts.
+ */
+export const localVote = pgTable(
+	'local_vote',
+	{
+		id: serial('id').primaryKey(),
+		rs: bigint('rs', { mode: 'number' })
+			.notNull()
+			.references(() => cities.rs),
+		electionId: integer('election_id').notNull(),
+		electionType: integer('election_type')
+			.notNull()
+			.references(() => electionType.electionType),
+		/** The day people voted. komm.one files a runoff under the first round's day (`elections.date`);
+		 * this is its own, unless the source doesn't tell it. */
+		date: date('date', { mode: 'string' }).notNull(),
+		title: text('title').notNull(),
+		/** Stichwahl, or Neuwahl as it was called until 2023: the most votes win. */
+		runoff: boolean('runoff').notNull(),
+		/** What a Bürgerentscheid asked, where the source says so. */
+		question: text('question'),
+		/** Votes an answer needs to be binding, where the source says so. */
+		quorum: integer('quorum'),
+		eligible: integer('eligible'),
+		voters: integer('voters'),
+		invalid: integer('invalid'),
+		valid: integer('valid').notNull(),
+		options: jsonb('options').$type<LocalVoteOption[]>().notNull(),
+		/** All Wahlbezirke are counted. */
+		complete: boolean('complete').notNull(),
+		/** The page people can check it on. */
+		sourceUrl: text('source_url')
+	},
+	(table) => [
+		foreignKey({
+			columns: [table.electionId, table.rs],
+			foreignColumns: [elections.electionId, elections.rs]
+		}),
+		unique('unique_local_vote').on(table.electionId, table.rs),
+		index('idx_local_vote_type_date').on(table.electionType, table.date)
+	]
+);
+
 /**
  * The one scheduled crawl (election night): while `active` and now is within [startsAt, endsAt], the
  * scheduler (src/lib/server/scheduler.ts) re-runs the crawl for this election `intervalMinutes` after
