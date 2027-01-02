@@ -42,6 +42,8 @@ services:
         condition: service_healthy
     environment:
       - DATABASE_URL=postgres://election:election@db:5432/election
+      # Without it the app takes itself for https:// and refuses every form, the login included.
+      - ORIGIN=http://localhost:3000
       # Local only. The production build refuses to start with shorter values.
       - ADMIN_PASSWORD=local-only-password
       - SESSION_SECRET=local-only-session-secret-0123456789
