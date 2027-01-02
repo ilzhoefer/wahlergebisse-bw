@@ -1,6 +1,7 @@
 /**
  * Every candidacy on record under one name (/kandidat/[name]) — Gemeinderats- and Kreistagswahlen
- * (lists) and Bundestags-/Landtagswahlen (Erststimme in a Wahlkreis), from `election_candidate`. A
+ * (lists), Bürgermeisterwahlen and Bundestags-/Landtagswahlen (Erststimme in a Wahlkreis), from
+ * `election_candidate`. A
  * name is the only identity the sources give, so namesakes in different Gemeinden end up on the same
  * page; the page groups by place and says so.
  */
@@ -10,6 +11,7 @@ import { nameKey, samePerson } from '#lib/server/map/queries.ts';
 import { memo } from '#lib/server/queryCache.ts';
 import { rsPrefix } from '#lib/map/rs.ts';
 import { shortCityName } from '#lib/server/map/shareMeta.ts';
+import { BUERGERMEISTERWAHL } from '#lib/electionTypeId.ts';
 import { getWahlkreisMandates } from '#lib/server/map/mandates.ts';
 import names from '#lib/server/map/region-names.json';
 
@@ -19,6 +21,8 @@ export interface Candidacy {
 	electionType: number;
 	electionDescription: string;
 	date: string;
+	/** The Stichwahl of a Bürgermeisterwahl. */
+	runoff?: boolean;
 	/** Gemeinde (Gemeinderat), Kreis (Kreistag, summed over its Gemeinden) or Wahlkreis. */
 	placeName: string;
 	/** Gemeinde rs for Gemeinderat, Kreis rs for Kreistag, Wahlkreis number for Bundestag/Landtag —
@@ -31,7 +35,7 @@ export interface Candidacy {
 	votes: number;
 	/** Gemeinderat: place on the list by votes; Bundestag/Landtag: place in the Wahlkreis (1 = won). */
 	voteRank: number | null;
-	/** Bundestag/Landtag: share of the Wahlkreis's Erststimmen in %. */
+	/** Bundestag/Landtag: share of the Wahlkreis's Erststimmen in %; Bürgermeister: of all valid votes. */
 	sharePct: number | null;
 	/** Bundestag/Landtag: how the seat was won (mandates/<date>.json); null where no data. */
 	mandate: 'direct' | 'directNoSeat' | 'list' | 'none' | null;
@@ -113,8 +117,11 @@ async function load(db: Db, key: string): Promise<CandidatePage | null> {
 		list_seats: string;
 		city: string;
 	}[];
-	const wahlkreis = await loadWahlkreisCandidacies(db, key);
-	if (rows.length === 0 && wahlkreis.length === 0) return null;
+	const single = [
+		...(await loadWahlkreisCandidacies(db, key)),
+		...(await loadMayorCandidacies(db, key))
+	];
+	if (rows.length === 0 && single.length === 0) return null;
 
 	const candidacies: Candidacy[] = [];
 	const kreistag = new Map<string, Candidacy>();
@@ -176,18 +183,74 @@ async function load(db: Db, key: string): Promise<CandidatePage | null> {
 
 	// The most frequent spelling ("Dr. Erika Muster" beats a one-off variant).
 	const spellings = new Map<string, number>();
-	for (const n of [...rows.map((r) => r.name), ...wahlkreis.map((w) => w.name)])
+	for (const n of [...rows.map((r) => r.name), ...single.map((w) => w.name)])
 		spellings.set(n, (spellings.get(n) ?? 0) + 1);
 	const name = [...spellings].sort((a, b) => b[1] - a[1])[0][0];
 
-	candidacies.push(...wahlkreis.map((w) => w.candidacy));
+	candidacies.push(...single.map((w) => w.candidacy));
 	candidacies.sort((a, b) => b.date.localeCompare(a.date) || b.electionType - a.electionType);
 
 	return {
 		name,
 		candidacies,
-		places: [...new Set(candidacies.filter((c) => c.electionType === 6).map((c) => c.placeName))]
+		places: [
+			...new Set(
+				candidacies
+					.filter((c) => c.electionType === 6 || c.electionType === BUERGERMEISTERWAHL)
+					.map((c) => c.placeName)
+			)
+		]
 	};
+}
+
+async function loadMayorCandidacies(
+	db: Db,
+	key: string
+): Promise<{ name: string; candidacy: Candidacy }[]> {
+	const rows = (await db.execute(sql`
+		SELECT c.rs, c.name, c.votes, c.elected, v.date::text AS date, v.runoff, v.valid, ci.name AS city,
+			et.election_description,
+			1 + (SELECT count(*) FROM election_candidate o
+				WHERE o.rs = c.rs AND o.election_id = c.election_id AND o.votes > c.votes) AS vote_rank
+		FROM election_candidate c
+		JOIN local_vote v ON v.rs = c.rs AND v.election_id = c.election_id
+		JOIN cities ci ON ci.rs = c.rs
+		JOIN election_type et ON et.election_type = c.election_type
+		WHERE c.name_key = ${key} AND c.election_type = ${BUERGERMEISTERWAHL}
+	`)) as unknown as {
+		rs: string;
+		name: string;
+		votes: number;
+		elected: boolean | null;
+		date: string;
+		runoff: boolean;
+		valid: number;
+		city: string;
+		election_description: string;
+		vote_rank: string;
+	}[];
+	return rows.map((r) => ({
+		name: r.name,
+		candidacy: {
+			electionType: BUERGERMEISTERWAHL,
+			electionDescription: r.election_description,
+			date: r.date,
+			runoff: r.runoff,
+			placeName: shortCityName(r.city),
+			placeRs: Number(r.rs),
+			listName: null,
+			position: null,
+			votes: r.votes,
+			voteRank: Number(r.vote_rank),
+			sharePct: (r.votes / r.valid) * 100,
+			mandate: null,
+			listPlace: null,
+			listSize: null,
+			listSeats: null,
+			elected: r.elected,
+			alphabetical: false
+		}
+	}));
 }
 
 /** Bundestag/Landtag: the person's Erststimme candidacies, each summed over its Wahlkreis's Gemeinden

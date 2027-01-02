@@ -16,6 +16,7 @@ export const GET: RequestHandler = async ({ url }) => {
 	const body = [
 		loc('/'),
 		loc('/listenspringer'),
+		loc('/vor-ort'),
 		...rsList.map((rs) => loc(`/gemeinde/${rs}`))
 	].join('');
 	return new Response(

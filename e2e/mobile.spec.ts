@@ -1,4 +1,4 @@
-import { BOEBLINGEN } from './support/data.ts';
+import { BOEBLINGEN, HERRENBERG } from './support/data.ts';
 import { expect, openMap, test } from './support/test.ts';
 
 // Nothing may stick out sideways on a phone.
@@ -6,6 +6,7 @@ for (const path of [
 	`/?wahl=6&datum=2024-06-09&gebiet=${BOEBLINGEN.rs}`,
 	`/gemeinde/${BOEBLINGEN.rs}`,
 	'/listenspringer',
+	`/vor-ort?gebiet=${HERRENBERG.rs}`,
 	'/daten',
 	'/ueber'
 ])

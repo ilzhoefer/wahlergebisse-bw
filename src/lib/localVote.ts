@@ -45,6 +45,15 @@ export function decisionOf(v: VoteFigures & { quorum: number | null }): Decision
 	return { answer, quorum, binding: quorum === null ? null : Math.max(yes, no) >= quorum };
 }
 
+/** Which of two rounds is the later one, for sorting newest first. Some runoffs share the first round's day. */
+export const newestFirst = (
+	a: { date: string; runoff: boolean; electionId: number },
+	b: { date: string; runoff: boolean; electionId: number }
+): number =>
+	b.date.localeCompare(a.date) ||
+	Number(b.runoff) - Number(a.runoff) ||
+	b.electionId - a.electionId;
+
 /** Turnout in %. */
 export const turnoutOf = (v: { eligible: number | null; voters: number | null }): number | null =>
 	v.eligible && v.voters !== null ? (v.voters / v.eligible) * 100 : null;

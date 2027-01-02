@@ -9,6 +9,12 @@ export const LOCAL_VOTE_TYPES: readonly number[] = [7, 8, 9, 10];
 
 export const BUERGERMEISTERWAHL = 7;
 export const BUERGERENTSCHEID = 9;
+/** Their names in addresses. */
+export const LOCAL_VOTE_ARTEN = {
+	buergermeister: BUERGERMEISTERWAHL,
+	buergerentscheid: BUERGERENTSCHEID
+} as const;
+export type LocalVoteArt = keyof typeof LOCAL_VOTE_ARTEN;
 /** Decided between people or between Ja and Nein, not between lists. Their results are also kept whole,
  * one row per round (`local_vote`), as parties, shares of Kreise and trends say nothing about them. */
 export const isLocalVote = (type: number): boolean =>

@@ -4,7 +4,13 @@
  */
 import { test } from 'bun:test';
 import assert from 'node:assert/strict';
-import { readShareParams, writeShareParams, levelOfRs } from '../src/lib/map/shareUrl';
+import {
+	levelOfRs,
+	readLocalVoteParams,
+	readShareParams,
+	writeLocalVoteParams,
+	writeShareParams
+} from '../src/lib/map/shareUrl';
 
 test('share-url', async () => {
 	const full = {
@@ -102,4 +108,17 @@ test('share-url', async () => {
 	assert.equal(levelOfRs(81155004012), 'Gemeinde');
 	assert.equal(levelOfRs(91150000000), null);
 	console.log('shareUrl ok');
+});
+
+test('the address of the map of Bürgermeisterwahlen and Bürgerentscheide', () => {
+	for (const state of [
+		{ art: 'buergerentscheid', karte: 'beteiligung', gebiet: 81150003003 },
+		{ art: 'buergermeister', karte: 'ergebnis' }
+	] as const)
+		assert.deepEqual(readLocalVoteParams(new URLSearchParams(writeLocalVoteParams(state))), state);
+	// Nonsense, and a Kreis, which has no such vote.
+	assert.deepEqual(
+		readLocalVoteParams(new URLSearchParams('art=toString&karte=x&gebiet=81150000000')),
+		{ art: 'buergermeister', karte: 'ergebnis' }
+	);
 });

@@ -11,6 +11,7 @@
 import type { MapInformationMode } from '#lib/server/map/queries.ts';
 import type { MapLevel } from '#lib/map/path.ts';
 import { KREISFREIE_STADT_RS } from '#lib/map/rs.ts';
+import { LOCAL_VOTE_ARTEN, type LocalVoteArt } from '#lib/electionTypeId.ts';
 
 export type ShareEbene = 'Regierungsbezirk' | 'Kreis' | 'Gemeinde' | 'Wahlkreis';
 /** The map's colouring modes: the server's, plus three the client builds itself (the server never
@@ -127,4 +128,31 @@ export function levelOfRs(rs: number): Exclude<MapLevel, 'Land' | 'Wahlbezirk'> 
 	if (KREISFREIE_STADT_RS.has(rs)) return 'Gemeinde';
 	if (rs % 1e7 === 0) return 'Kreis';
 	return 'Gemeinde';
+}
+
+/** The state of the map of Bürgermeisterwahlen and Bürgerentscheide:
+ * /vor-ort?art=buergerentscheid&karte=beteiligung&gebiet=81150003003 */
+export interface LocalVoteShareState {
+	art: LocalVoteArt;
+	/** What colours the map: the outcome (default) or the turnout. */
+	karte: 'ergebnis' | 'beteiligung';
+	/** rs of the chosen Gemeinde. */
+	gebiet?: number;
+}
+
+export function readLocalVoteParams(p: Pick<URLSearchParams, 'get'>): LocalVoteShareState {
+	const art = p.get('art') ?? '';
+	const gebiet = Number(p.get('gebiet'));
+	return {
+		art: Object.hasOwn(LOCAL_VOTE_ARTEN, art) ? (art as LocalVoteArt) : 'buergermeister',
+		karte: p.get('karte') === 'beteiligung' ? 'beteiligung' : 'ergebnis',
+		...(levelOfRs(gebiet) === 'Gemeinde' ? { gebiet } : {})
+	};
+}
+
+export function writeLocalVoteParams(s: LocalVoteShareState): string {
+	const p = new URLSearchParams({ art: s.art });
+	if (s.karte !== 'ergebnis') p.set('karte', s.karte);
+	if (s.gebiet !== undefined) p.set('gebiet', String(s.gebiet));
+	return p.toString();
 }

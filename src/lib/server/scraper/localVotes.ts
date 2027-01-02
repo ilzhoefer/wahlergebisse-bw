@@ -4,8 +4,15 @@
  */
 import { and, asc, eq, isNotNull } from 'drizzle-orm';
 import type { db as DbType } from '#lib/server/db/index.ts';
-import { elections, localVote, type LocalVoteOption } from '#lib/server/db/schema.ts';
-import { BUERGERENTSCHEID } from '#lib/electionTypeId.ts';
+import {
+	electionCandidate,
+	elections,
+	localVote,
+	type LocalVoteOption
+} from '#lib/server/db/schema.ts';
+import { nameKey } from '#lib/server/map/queries.ts';
+import { electedMayor, isPerson } from '#lib/localVote.ts';
+import { BUERGERENTSCHEID, BUERGERMEISTERWAHL } from '#lib/electionTypeId.ts';
 import {
 	BASE,
 	DEFAULT_PARALLEL,
@@ -16,6 +23,7 @@ import {
 	runWithConcurrency,
 	type Logger
 } from './client';
+import { inTransaction } from './transaction';
 import { isRunoff, isTest } from './ownElections';
 import { parseGermanNumber } from './results';
 
@@ -81,6 +89,38 @@ export function runoffDate(datumString: string | null | undefined): string | nul
 	return m ? `${m[3]}-${m[2]}-${m[1]}` : null;
 }
 
+/** For the candidate pages and the search. */
+async function storeCandidates(
+	tx: Db,
+	{ rs, electionId }: { rs: number; electionId: number },
+	vote: LocalVoteResult & { date: string; runoff: boolean }
+) {
+	const c = electionCandidate;
+	await tx.delete(c).where(and(eq(c.rs, rs), eq(c.electionId, electionId)));
+	const winner = electedMayor({
+		...vote,
+		eligible: vote.eligible ?? null
+	});
+	// Without a winner nobody was elected, unless it isn't known yet or was decided by lot.
+	const open = !vote.complete || (vote.runoff && winner === null);
+	const people = vote.options.flatMap((o, i) =>
+		isPerson(o.name) && nameKey(o.name)
+			? {
+					rs,
+					electionId,
+					electionType: BUERGERMEISTERWAHL,
+					date: vote.date,
+					partyId: i + 1,
+					name: o.name,
+					nameKey: nameKey(o.name),
+					votes: o.votes,
+					elected: open ? null : o.name === winner
+				}
+			: []
+	);
+	if (people.length > 0) await tx.insert(c).values(people);
+}
+
 /** Fetches all rounds filed under `date`. What can't be fetched keeps what is stored. */
 export async function updateLocalVotes(
 	db: Db,
@@ -144,10 +184,13 @@ export async function updateLocalVotes(
 			runoff,
 			sourceUrl: `${termin}/praesentation/ergebnis.html?wahl_id=${e.electionId}&stimmentyp=0&id=${e.resultId}`
 		};
-		await db
-			.insert(localVote)
-			.values({ rs: e.rs, electionId: e.electionId, ...values })
-			.onConflictDoUpdate({ target: [localVote.electionId, localVote.rs], set: values });
+		await inTransaction(db, async (tx) => {
+			await tx
+				.insert(localVote)
+				.values({ rs: e.rs, electionId: e.electionId, ...values })
+				.onConflictDoUpdate({ target: [localVote.electionId, localVote.rs], set: values });
+			if (electionTypeId === BUERGERMEISTERWAHL) await storeCandidates(tx, e, values);
+		});
 		stored++;
 	});
 	log(`${stored} von ${wanted.length} Gesamtergebnissen gespeichert`);

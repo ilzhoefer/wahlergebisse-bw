@@ -341,11 +341,13 @@ export const ELECTIONS: Election[] = [
 ];
 
 /** Crawled before the specs run. The Europawahl is left for the spec that crawls through the admin page,
- * the Regionalwahl and those without one of their own here for recrawl.spec.ts. */
+ * the Regionalwahl, the Ortschaften and a mayor for recrawl.spec.ts. A runoff comes with its first round. */
 export const SEEDED = ELECTIONS.filter(
 	(e) =>
-		![EUROPA, REGIONALWAHL, BUERGERMEISTER, ORTSCHAFTSRAT, BUERGERENTSCHEID].includes(e.type) &&
-		e.date !== '2017-09-24'
+		![EUROPA, REGIONALWAHL, ORTSCHAFTSRAT].includes(e.type) &&
+		e.date !== '2017-09-24' &&
+		e.date !== '2023-10-15' &&
+		!e.heldOn
 );
 
 export const electionOf = (type: number, date: string) =>

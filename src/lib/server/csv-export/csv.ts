@@ -6,6 +6,15 @@ function escapeCsvField(value: unknown): string {
 	return str;
 }
 
+const line = (fields: readonly unknown[]) => fields.map(escapeCsvField).join(',') + '\r\n';
+
+/** A whole CSV at once, for small tables. With a UTF-8 BOM so Excel opens umlauts correctly. */
+export const csvText = <T extends Record<string, unknown>>(
+	rows: T[],
+	columns: readonly (keyof T & string)[]
+): string =>
+	'\uFEFF' + line(columns) + rows.map((row) => line(columns.map((col) => row[col]))).join('');
+
 /** Gemeinden per query: an export of every Gemeinde's station results never sits in memory at once. */
 const BATCH = 50;
 const encoder = new TextEncoder();
@@ -22,7 +31,7 @@ export function csvStream<T extends Record<string, unknown>>(
 	let i = 0;
 	return new ReadableStream({
 		start(controller) {
-			controller.enqueue(encoder.encode('\uFEFF' + columns.join(',') + '\r\n'));
+			controller.enqueue(encoder.encode('\uFEFF' + line(columns)));
 		},
 		async pull(controller) {
 			// A pull that enqueues nothing is never followed by another one, so a batch of Gemeinden
@@ -31,11 +40,7 @@ export function csvStream<T extends Record<string, unknown>>(
 				const rows = await load(rsList.slice(i, (i += BATCH)));
 				if (rows.length === 0) continue;
 				controller.enqueue(
-					encoder.encode(
-						rows
-							.map((row) => columns.map((col) => escapeCsvField(row[col])).join(',') + '\r\n')
-							.join('')
-					)
+					encoder.encode(rows.map((row) => line(columns.map((col) => row[col]))).join(''))
 				);
 				return;
 			}
