@@ -8,6 +8,8 @@
 import { createServer } from 'node:http';
 import { html5File, statistikFile } from './fake-landtag.ts';
 import {
+	BUERGERENTSCHEID,
+	BUERGERMEISTER,
 	BUNDESTAG,
 	ELECTIONS,
 	GEMEINDEN,
@@ -16,6 +18,7 @@ import {
 	OPEN_DATA_GEMEINDE,
 	elected,
 	stationResult,
+	whole,
 	type Election,
 	type Gemeinde
 } from './data.ts';
@@ -36,11 +39,16 @@ const isKreisfrei = (ags: string) => ags.endsWith('000');
 function termine(gemeinde: Gemeinde) {
 	const dates = ELECTIONS.filter((e) => viaApi(e, gemeinde)).map((e) => e.date);
 	return {
-		termine: [...new Set(dates)].map((d) => ({ date: d.split('-').reverse().join('.') }))
+		termine: [...new Set(dates)].map((d) => ({ date: germanDate(d) }))
 	};
 }
 
+const germanDate = (iso: string) => iso.split('-').reverse().join('.');
+
 const termin = (elections: Election[], name: string) => ({
+	datum_string: [elections[0].date, ...elections.flatMap((e) => e.heldOn ?? [])]
+		.map(germanDate)
+		.join(' / '),
 	wahleintraege: elections.flatMap((e) =>
 		e.votetypes.map((stimmentyp) => ({
 			wahl: { id: e.id, titel: `${e.title} - ${name}` },
@@ -92,6 +100,34 @@ function ergebnis(
 			grafik: {
 				balken: r.lists.map((l) => ({ bezeichnung: l.label, bezeichnungAusfuehrlich: l.long }))
 			}
+		}
+	};
+}
+
+/** The whole Gemeinde's result of a vote on a person or a question. */
+function gesamtergebnis(e: Election, gemeinde: Gemeinde) {
+	const r = whole(e, gemeinde);
+	const n = gemeinde.stations.length;
+	return {
+		Komponente: {
+			info: {
+				hinweis: ['Alle Schnellmeldungen eingegangen!', `${n} von ${n} Ergebnissen`],
+				tabelle: {
+					zeilen: [
+						row('Wahlberechtigte', r.eligible),
+						row('Wähler/-innen', r.voters, percent(r.voters, r.eligible)),
+						row('ungültige Stimmen', r.invalid),
+						row('gültige Stimmen', r.valid)
+					]
+				}
+			},
+			tabelle: {
+				zeilen: e.lists.map((l) => ({
+					...row(l.name, r.votes.get(l.name)!, percent(r.votes.get(l.name)!, r.valid)),
+					color: l.color
+				}))
+			},
+			gewaehlte_kandidaten: { title: e.question ?? null, items: [] }
 		}
 	};
 }
@@ -181,6 +217,11 @@ function answer(path: string): unknown {
 	const e = m && own.find((x) => x.id === Number(m![1]));
 	if (!m || !e || !e.lists.length) return null;
 	if (m[2] === 'uebersicht_ebene_6_0') return uebersicht(gemeinde);
+	if (
+		m[2] === `ergebnis_ebene_gesamt_${e.id}_0` &&
+		[BUERGERMEISTER, BUERGERENTSCHEID].includes(e.type)
+	)
+		return gesamtergebnis(e, gemeinde);
 	if (m[2] === `ergebnis_ebene_gesamt_${e.id}_0`)
 		return e.type === GEMEINDERAT ? sitze(e, [gemeinde]) : { Komponente: {} };
 	const result = /^ergebnis_ebene_6_id_(\d+)_(\d)$/.exec(m[2]);

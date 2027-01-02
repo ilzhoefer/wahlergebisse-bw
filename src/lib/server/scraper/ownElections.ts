@@ -15,8 +15,8 @@ export interface OwnElection {
 
 /** Ortschaftsratswahl, and "Andere": whatever that is, one doesn't stand in for another. */
 const ONE_PER_ORTSCHAFT = [8, 10];
-const isTest = (name: string) => /test/i.test(name);
-const isRunoff = (name: string) => /stichwahl|neuwahl/i.test(name);
+export const isTest = (name: string) => /test/i.test(name);
+export const isRunoff = (name: string) => /stichwahl|neuwahl|2\. wahlgang/i.test(name);
 
 /**
  * Per Gemeinde (rs) the elections of one type and day to import from komm.one. Everything after the

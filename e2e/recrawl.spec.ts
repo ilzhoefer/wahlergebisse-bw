@@ -3,12 +3,14 @@ import type { APIRequestContext } from '@playwright/test';
 import {
 	ALPHABETICAL_LIST,
 	BOEBLINGEN,
+	BUERGERENTSCHEID,
 	BUERGERMEISTER,
 	BUNDESTAG,
 	ELECTIONS,
 	EUROPA,
 	GEMEINDEN,
 	GEMEINDERAT,
+	GOEPPINGEN,
 	HERRENBERG,
 	KARLSRUHE,
 	KREISTAG,
@@ -21,6 +23,7 @@ import {
 	electionOf,
 	stationResult,
 	totals,
+	whole,
 	type Election,
 	type Gemeinde
 } from './support/data.ts';
@@ -374,6 +377,39 @@ test('all days in one go are refused for a statewide election and as a full relo
 		{ allDates: true, electionTypeId: BUERGERMEISTER, fullRun: true }
 	])
 		expect((await request.post('/admin/crawl', { data })).status()).toBe(400);
+});
+
+test("a mayor's runoff and the question of a Bürgerentscheid are stored", async ({ page }) => {
+	const question = electionOf(BUERGERENTSCHEID, '2023-03-05');
+	const rounds = ELECTIONS.filter((e) => e.type === BUERGERMEISTER && e.date === '2022-10-16');
+	await crawl(page.request, rounds[0]);
+	await crawl(page.request, question);
+	const stored = await query(
+		(sql) => sql`SELECT election_id, rs::float8, date::text, runoff, question,
+		eligible, voters, invalid, valid, complete, options FROM local_vote ORDER BY election_id`
+	);
+	const expected = [...rounds, question]
+		.sort((a, b) => a.id - b.id)
+		.map((e) => {
+			const { votes, ...figures } = whole(e, e.gemeinden[0]);
+			return {
+				election_id: e.id,
+				rs: e.gemeinden[0].rs,
+				date: e.heldOn ?? e.date,
+				runoff: !!e.heldOn,
+				question: e.question ?? null,
+				...figures,
+				complete: true,
+				options: e.lists.map((l) => ({ name: l.name, votes: votes.get(l.name), color: l.color }))
+			};
+		});
+	expect(stored).toEqual(expected);
+	// Only the Gemeinde itself: its Kreis didn't vote.
+	const areas = await query<{ rs: number }>(
+		(sql) => sql`SELECT DISTINCT rs::float8 FROM election_result_aggregate_meta_region
+			WHERE election_type = ${BUERGERENTSCHEID}`
+	);
+	expect(areas).toEqual([{ rs: GOEPPINGEN.rs }]);
 });
 
 test('stations counted only later are fetched again', async ({ page }) => {

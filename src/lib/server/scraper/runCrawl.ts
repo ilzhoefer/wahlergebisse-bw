@@ -10,6 +10,8 @@ import { getPollingStationsElection } from './pollingStations';
 import { getResultsCity, neutralizeCentralCountPlaceholders, unifyPartyIds } from './results';
 import { updatePartyFamily } from './partyFamily';
 import { updateAggregateParty } from './aggregates';
+import { updateLocalVotes } from './localVotes';
+import { isLocalVote } from '#lib/electionTypeId.ts';
 import { updateMappingStuttgart, type StuttgartDistrictRow } from './stuttgartMapping';
 import { importVoteDistrictMapping, type VoteDistrictRow } from './voteDistricts';
 import { getElectedMembers } from './electedMembers';
@@ -251,6 +253,8 @@ export async function runCrawl(db: Db, params: CrawlParams, log: Logger) {
 	if (params.electionTypeId === 5) await getElectedKreistagMembers(db, params.date, log);
 	else if (SEAT_TABLE_TYPES.includes(params.electionTypeId))
 		await getElectedMembers(db, cityList, params.date, params.electionTypeId, log, parallel);
+	else if (isLocalVote(params.electionTypeId))
+		await updateLocalVotes(db, cityList, params.date, params.electionTypeId, log, parallel);
 	else log('Keine Sitzdaten bei dieser Wahlart, überspringe');
 
 	stepTick('Kandidierende auswerten');

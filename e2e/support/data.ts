@@ -13,6 +13,7 @@ export const LANDTAG = 3;
 export const EUROPA = 1;
 export const BUERGERMEISTER = 7;
 export const ORTSCHAFTSRAT = 8;
+export const BUERGERENTSCHEID = 9;
 
 export interface Gemeinde {
 	rs: number;
@@ -146,6 +147,10 @@ export interface Election {
 	votetypes: { id: number; titel: string }[];
 	/** Percentage points added per list compared with its base weight. */
 	swing: number[];
+	/** A mayor's runoff, filed under `date`: the day it was held. */
+	heldOn?: string;
+	/** What a Bürgerentscheid asked. */
+	question?: string;
 }
 
 const ONE_VOTE = [{ id: 0, titel: 'Stimmen' }];
@@ -271,7 +276,13 @@ export const ELECTIONS: Election[] = [
 	},
 	// Several elections of one type on one day: a mayor's runoff, filed under the first round's day …
 	...[
-		{ id: 53, title: 'Stichwahl Bürgermeisterwahl', names: ['Max', 'Erika'], swing: [0, 30] },
+		{
+			id: 53,
+			title: 'Stichwahl Bürgermeisterwahl',
+			names: ['Max', 'Erika'],
+			swing: [0, 30],
+			heldOn: '2022-10-30'
+		},
 		{ id: 52, title: 'Bürgermeisterwahl', names: ['Max', 'Erika', 'Max'], swing: [20, 0, 0] }
 	].map(({ names, ...e }): Election => ({
 		...e,
@@ -303,6 +314,20 @@ export const ELECTIONS: Election[] = [
 		swing: e.lists.map(() => 0)
 	})),
 	{
+		id: 71,
+		type: BUERGERENTSCHEID,
+		date: '2023-03-05',
+		title: 'Bürgerentscheid Musterhalle',
+		question: 'Sind Sie für den Bau der Musterhalle?',
+		gemeinden: [GEMEINDEN[4]],
+		lists: [
+			{ name: 'Ja', long: 'Ja', color: '#1821c7', weight: 60 },
+			{ name: 'Nein', long: 'Nein', color: '#ffcc66', weight: 40 }
+		],
+		votetypes: ONE_VOTE,
+		swing: [0, 0]
+	},
+	{
 		// Named after the Ortschaft only, as some are: "Musterweiler - Herrenberg".
 		id: 63,
 		type: ORTSCHAFTSRAT,
@@ -319,7 +344,7 @@ export const ELECTIONS: Election[] = [
  * the Regionalwahl and those without one of their own here for recrawl.spec.ts. */
 export const SEEDED = ELECTIONS.filter(
 	(e) =>
-		![EUROPA, REGIONALWAHL, BUERGERMEISTER, ORTSCHAFTSRAT].includes(e.type) &&
+		![EUROPA, REGIONALWAHL, BUERGERMEISTER, ORTSCHAFTSRAT, BUERGERENTSCHEID].includes(e.type) &&
 		e.date !== '2017-09-24'
 );
 
@@ -456,6 +481,19 @@ export function totals(e: Election, gemeinden: Gemeinde[], votetype = 0) {
 		share: (name: string) => ((votes.get(name) ?? 0) / all) * 100,
 		strongest: [...votes].sort((a, b) => b[1] - a[1]).map(([name]) => name)
 	};
+}
+
+/** One Gemeinde's figures over all its stations, as its result page gives them. */
+export function whole(e: Election, gemeinde: Gemeinde) {
+	const sum = { eligible: 0, voters: 0, invalid: 0, valid: 0 };
+	for (const s of gemeinde.stations) {
+		const r = stationResult(e, gemeinde, s, 0);
+		sum.eligible += r.eligible ?? 0;
+		sum.voters += r.voters;
+		sum.invalid += r.invalid;
+		sum.valid += r.votes;
+	}
+	return { ...sum, votes: totals(e, [gemeinde]).votes };
 }
 
 /** The same Gemeinden with only their postal or only their other Wahlbezirke, for `totals`. */
