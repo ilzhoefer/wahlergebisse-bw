@@ -416,7 +416,7 @@ export function stationResult(
 	votetype: number
 ): StationResult {
 	const key = `${e.id}|${gemeinde.rs}|${station.id}`;
-	const personal = e.type === GEMEINDERAT || e.type === KREISTAG;
+	const personal = [GEMEINDERAT, KREISTAG, ORTSCHAFTSRAT].includes(e.type);
 	const eligible = station.postal ? null : 1500 + Math.round(noise(key) * 500);
 	const voters = Math.round((eligible ?? 800) * (0.55 + noise(key + 'turnout') * 0.1));
 	const invalid = Math.round(voters * 0.02);

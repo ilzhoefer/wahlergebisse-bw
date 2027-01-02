@@ -18,6 +18,7 @@ import {
 	GEMEINDERAT,
 	KREISTAG,
 	OPEN_DATA_GEMEINDE,
+	ORTSCHAFTSRAT,
 	elected,
 	stationResult,
 	whole,
@@ -226,7 +227,9 @@ function answer(path: string): unknown {
 	)
 		return gesamtergebnis(e, gemeinde);
 	if (m[2] === `ergebnis_ebene_gesamt_${e.id}_0`)
-		return e.type === GEMEINDERAT ? sitze(e, [gemeinde]) : { Komponente: {} };
+		return [GEMEINDERAT, ORTSCHAFTSRAT].includes(e.type)
+			? sitze(e, [gemeinde])
+			: { Komponente: {} };
 	const result = /^ergebnis_ebene_6_id_(\d+)_(\d)$/.exec(m[2]);
 	const station = result && gemeinde.stations.find((s) => s.id === Number(result[1]));
 	return station ? ergebnis(e, gemeinde, station, Number(result![2])) : null;

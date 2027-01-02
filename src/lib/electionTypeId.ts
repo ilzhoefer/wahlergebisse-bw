@@ -8,6 +8,7 @@ export const isElectionTypeId = (n: number): boolean =>
 export const LOCAL_VOTE_TYPES: readonly number[] = [7, 8, 9, 10];
 
 export const BUERGERMEISTERWAHL = 7;
+export const ORTSCHAFTSRATSWAHL = 8;
 export const BUERGERENTSCHEID = 9;
 /** Their names in addresses. */
 export const LOCAL_VOTE_ARTEN = {

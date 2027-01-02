@@ -42,6 +42,7 @@ import {
 	pct,
 	recrawlOnAdminPage,
 	resetKommOne,
+	scan,
 	statusLine,
 	test
 } from './support/test.ts';
@@ -304,6 +305,34 @@ test.describe('several elections of one type on one day', () => {
 		for (const [list, n] of votes)
 			await expect(partyRow(page, list)).toContainText(pct((n / all) * 100));
 		await expect(page.getByText(pct((voters / eligible) * 100)).first()).toBeVisible();
+	});
+
+	test('the Gemeinde page has the result and the council of each Ortschaft', async ({ page }) => {
+		const ortschaften = on(ORTSCHAFTSRAT);
+		await crawl(page.request, ortschaften[0]);
+		await page.goto(`/gemeinde/${HERRENBERG.rs}`);
+		const section = page.locator('#wahl-8');
+		const rows = section.locator('details');
+		await expect(rows).toHaveCount(ortschaften.length);
+		for (const e of ortschaften) {
+			const r = whole(e, HERRENBERG);
+			const council = elected(e, [HERRENBERG]);
+			const row = rows.filter({ hasText: e.title.replace('Ortschaftsratswahl ', '') });
+			await expect(row.locator('summary')).toContainText(pct((r.voters / r.eligible) * 100));
+			await expect(row.locator('summary')).toContainText(`${council.length} Sitze`);
+			await row.locator('summary').click();
+			for (const [list, votes] of r.votes) {
+				const line = row.locator('.lists > li').filter({ hasText: list });
+				await expect(line).toContainText(pct((votes / r.valid) * 100));
+				await expect(line.getByRole('link')).toHaveText(
+					council
+						.filter((c) => c.list === list)
+						.map((c) => c.name)
+						.sort((a, b) => a.localeCompare(b, 'de'))
+				);
+			}
+		}
+		await scan(page);
 	});
 
 	test("a mayor's runoff is not added to the first round", async ({ page }) => {
