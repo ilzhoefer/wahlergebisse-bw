@@ -152,6 +152,9 @@
 						</span>
 					{/if}
 				</h3>
+				{#if e.latest.breakdown?.postalElsewhere}
+					<p class="note warn">{m.map_panel_postal_elsewhere_note()}</p>
+				{/if}
 				{#if e.latest.voteType === '1'}
 					<p class="note">{m.gemeinde_list_vote_note()}</p>
 				{/if}
