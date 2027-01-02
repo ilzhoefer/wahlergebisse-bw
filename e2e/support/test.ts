@@ -1,5 +1,13 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test as base, type Locator, type Page } from '@playwright/test';
+import {
+	expect,
+	test as base,
+	type APIRequestContext,
+	type Locator,
+	type Page
+} from '@playwright/test';
+import type { Election } from './data.ts';
+import { KOMM_ONE_URL } from './env.ts';
 
 /**
  * `test` with two additions to every page: the base map comes from here instead of the internet, and a
@@ -64,4 +72,51 @@ export async function scan(page: Page) {
 			(v) => `${v.id}: ${v.nodes.map((n) => `${n.target} ${n.any[0]?.message ?? ''}`).join(' | ')}`
 		)
 	).toEqual([]);
+}
+
+/**
+ * Makes the fake komm.one answer `path` with `body` from now on: a string as it is, anything else as
+ * JSON, null as a 404. Only for recrawl.spec.ts, which undoes it after every test.
+ */
+export async function kommOneAnswers(path: string, body: unknown) {
+	const res = await fetch(KOMM_ONE_URL + path, { method: 'PUT', body: JSON.stringify(body) });
+	expect(res.ok).toBe(true);
+}
+export const resetKommOne = () => fetch(KOMM_ONE_URL, { method: 'DELETE' });
+
+/** Crawls an election through the admin API (with an admin's `request`) and waits for the end. */
+export async function crawl(
+	request: APIRequestContext,
+	e: Pick<Election, 'type' | 'date'>,
+	options: { fullRun?: boolean } = {}
+) {
+	const updatedAt = async () =>
+		(await (await request.get(`/api/live?wahl=${e.type}&datum=${e.date}`)).json()).updatedAt;
+	const before = await updatedAt();
+	const started = await request.post('/admin/crawl', {
+		data: { date: e.date, electionTypeId: e.type, parallel: 8, ...options }
+	});
+	expect(await started.json()).toEqual({ started: true });
+	await expect.poll(updatedAt, { timeout: 60_000, intervals: [250] }).not.toBe(before);
+}
+
+/** The map's legend once a crawl has ended; the other Gemeinden of the database have no election. */
+export async function expectOutcome(page: Page, done: number) {
+	const count = (status: string) =>
+		page.locator('.legend .row', { hasText: status }).locator('.count');
+	await expect(count('Fertig')).toHaveText(String(done));
+	await expect(count('Übersprungen')).not.toHaveText('0');
+	await expect(count('In Bearbeitung')).toHaveText('0');
+}
+
+/** Starts a crawl of an election that has results already, as an admin would, and checks its outcome. */
+export async function recrawlOnAdminPage(page: Page, e: Election, label: string) {
+	test.slow(); // A whole crawl.
+	await page.goto('/admin');
+	await page.getByLabel('Wahlart').selectOption({ label });
+	await page.getByLabel('Wahldatum').selectOption(e.date);
+	await page.getByRole('button', { name: /^(Erneut abrufen|Crawl starten)$/ }).click();
+	await expect(page.getByRole('button', { name: 'Crawl läuft …' })).toBeVisible();
+	await expect(page.getByText(/abgeschlossen in/)).toBeVisible({ timeout: 30_000 });
+	await expectOutcome(page, e.gemeinden.length);
 }

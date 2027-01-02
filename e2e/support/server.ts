@@ -31,6 +31,7 @@ const app = spawn('bun', ['build/index.js'], {
 		STATISTIK_BW_URL: KOMM_ONE_URL,
 		ORIGIN,
 		PORT,
+		ADDRESS_HEADER: 'x-forwarded-for',
 		ADMIN_PASSWORD: PASSWORD,
 		SESSION_SECRET: 'e2e-only-session-secret-0123456789abcdef',
 		OPERATOR_NAME: 'Max Mustermann',

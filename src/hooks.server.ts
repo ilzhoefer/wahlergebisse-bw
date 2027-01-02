@@ -109,16 +109,17 @@ const handleCompression: Handle = async ({ event, resolve }) => {
 	});
 };
 
-/** Per-client limits on the public endpoints that cost database time: [path test, limiter]. Bursts are
- * generous because offices, schools and mobile carriers put many people behind one address. */
-const LIMITS: [(path: string) => boolean, ReturnType<typeof createLimiter>][] = [
-	[(p) => p === '/graphql', createLimiter(120, 2)],
-	[(p) => p.startsWith('/daten/export'), createLimiter(10, 1 / 60)],
-	[(p) => p === '/api/kandidaten', createLimiter(30, 1)]
+/** Per-client limits on the public endpoints that cost database time: [route test, limiter]. Bursts are
+ * generous because offices, schools and mobile carriers put many people behind one address. Matched by
+ * route, not by path: "/en/graphql" and "/%67raphql" reach the same endpoint as "/graphql". */
+const LIMITS: [(route: string) => boolean, ReturnType<typeof createLimiter>][] = [
+	[(r) => r === '/graphql', createLimiter(120, 2)],
+	[(r) => r.startsWith('/daten/export'), createLimiter(10, 1 / 60)],
+	[(r) => r === '/api/kandidaten', createLimiter(30, 1)]
 ];
 const handleRateLimit: Handle = ({ event, resolve }) => {
-	const path = event.url.pathname;
-	const limit = LIMITS.find(([matches]) => matches(path));
+	const route = event.route.id ?? '';
+	const limit = LIMITS.find(([matches]) => matches(route));
 	if (!limit) return resolve(event);
 	let ip: string;
 	try {

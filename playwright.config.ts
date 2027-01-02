@@ -14,6 +14,8 @@ export default defineConfig({
 		baseURL: ORIGIN,
 		locale: 'de-DE',
 		timezoneId: 'Europe/Berlin',
+		// The client address as the app sees it (ADDRESS_HEADER in server.ts). Private, so not rate-limited.
+		extraHTTPHeaders: { 'X-Forwarded-For': '127.0.0.1' },
 		trace: 'retain-on-failure'
 	},
 	projects: [
@@ -21,7 +23,7 @@ export default defineConfig({
 		{ name: 'seed', testMatch: 'seed.setup.ts' },
 		{
 			name: 'desktop',
-			testIgnore: ['seed.setup.ts', 'mobile.spec.ts'],
+			testIgnore: ['seed.setup.ts', 'mobile.spec.ts', 'recrawl.spec.ts'],
 			use: devices['Desktop Chrome'],
 			dependencies: ['seed']
 		},
@@ -30,6 +32,13 @@ export default defineConfig({
 			testMatch: 'mobile.spec.ts',
 			use: devices['Pixel 7'],
 			dependencies: ['seed']
+		},
+		{
+			// Crawls the seeded elections again, so it must not run next to specs that read them.
+			name: 'recrawl',
+			testMatch: 'recrawl.spec.ts',
+			use: devices['Desktop Chrome'],
+			dependencies: ['desktop', 'mobile']
 		}
 	],
 	webServer: [

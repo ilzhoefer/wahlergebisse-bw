@@ -3,6 +3,7 @@ import { expect, test as setup } from '@playwright/test';
 import postgres from 'postgres';
 import { GEMEINDEN, SEEDED } from './support/data.ts';
 import { ADMIN_STATE, DATABASE_URL, KOMM_ONE_URL, PASSWORD } from './support/env.ts';
+import { crawl } from './support/test.ts';
 
 /** Reference data, then one crawl per election of support/data.ts through the admin API. */
 setup('fill the database', async ({ page }) => {
@@ -26,18 +27,7 @@ setup('fill the database', async ({ page }) => {
 
 	for (const e of SEEDED) {
 		await setup.step(`crawl ${e.title} ${e.date}`, async () => {
-			const started = await page.request.post('/admin/crawl', {
-				data: { date: e.date, electionTypeId: e.type, parallel: 8 }
-			});
-			expect(await started.json()).toEqual({ started: true });
-			await expect
-				.poll(
-					async () =>
-						(await (await page.request.get(`/api/live?wahl=${e.type}&datum=${e.date}`)).json())
-							.updatedAt,
-					{ timeout: 60_000, intervals: [250] }
-				)
-				.not.toBeNull();
+			await crawl(page.request, e);
 		});
 	}
 });

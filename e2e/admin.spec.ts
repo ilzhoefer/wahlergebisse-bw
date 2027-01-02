@@ -1,16 +1,14 @@
-import type { Page } from '@playwright/test';
-import { EUROPA, GEMEINDEN, GEMEINDERAT, electionOf, totals } from './support/data.ts';
+import { EUROPA, GEMEINDEN, electionOf, totals } from './support/data.ts';
 import { ADMIN_STATE, PASSWORD } from './support/env.ts';
-import { expect, openMap, partyRow, pct, test } from './support/test.ts';
-
-/** The map's legend once a crawl has ended; the other Gemeinden of the database have no election. */
-async function expectOutcome(page: Page, done: number) {
-	const count = (status: string) =>
-		page.locator('.legend .row', { hasText: status }).locator('.count');
-	await expect(count('Fertig')).toHaveText(String(done));
-	await expect(count('Übersprungen')).not.toHaveText('0');
-	await expect(count('In Bearbeitung')).toHaveText('0');
-}
+import {
+	expect,
+	expectOutcome,
+	openMap,
+	partyRow,
+	pct,
+	recrawlOnAdminPage,
+	test
+} from './support/test.ts';
 
 test.describe('without a session', () => {
 	test('every admin page leads to the login', async ({ page, request }) => {
@@ -73,22 +71,9 @@ test.describe('logged in', () => {
 		await expect(partyRow(page, 'CDU')).toContainText(pct(totals(europa, GEMEINDEN).share('CDU')));
 	});
 
-	for (const [type, label] of [
-		[EUROPA, 'Europawahl'],
-		[GEMEINDERAT, 'Gemeinderatswahl']
-	] as const)
-		test(`crawling a ${label} again still counts the Gemeinden with results as done`, async ({
-			page
-		}) => {
-			test.slow(); // A whole crawl.
-			await page.goto('/admin');
-			await page.getByLabel('Wahlart').selectOption({ label });
-			await page.getByLabel('Wahldatum').selectOption('2024-06-09');
-			await page.getByRole('button', { name: /^(Erneut abrufen|Crawl starten)$/ }).click();
-			await expect(page.getByRole('button', { name: 'Crawl läuft …' })).toBeVisible();
-			await expect(page.getByText(/abgeschlossen in/)).toBeVisible({ timeout: 30_000 });
-			await expectOutcome(page, electionOf(type, '2024-06-09').gemeinden.length);
-		});
+	test('crawling it again still counts the Gemeinden with results as done', async ({ page }) => {
+		await recrawlOnAdminPage(page, electionOf(EUROPA, '2024-06-09'), 'Europawahl');
+	});
 
 	test('a full reload asks first', async ({ page }) => {
 		await page.goto('/admin');
@@ -131,6 +116,18 @@ test.describe('logged in', () => {
 		await page.getByLabel('Minuten zwischen den Läufen').fill('1440');
 		await page.getByRole('button', { name: 'Speichern' }).click();
 		await expect(page.getByText('Gespeichert.')).toBeVisible();
+		// The form still shows what was saved, so changing one field and saving again keeps the rest.
+		await expect(page.getByLabel('Wahlart').locator('option:checked')).toHaveText('Europawahl');
+		await expect(page.getByLabel('Wahltag')).toHaveValue('2024-06-09');
+		await expect(page.getByLabel('Von')).toHaveValue(`${today}T00:00`);
+		await expect(page.getByLabel('Bis')).toHaveValue(`${today}T23:59`);
+		await expect(page.getByRole('checkbox')).toBeChecked();
+		await page.getByLabel('Minuten zwischen den Läufen').fill('1439');
+		await page.getByRole('button', { name: 'Speichern' }).click();
+		await expect(page.getByText('Gespeichert.')).toBeVisible();
+		await page.reload();
+		await expect(page.getByLabel('Minuten zwischen den Läufen')).toHaveValue('1439');
+		await expect(page.getByLabel('Wahltag')).toHaveValue('2024-06-09');
 
 		await openMap(page, 'wahl=1&datum=2024-06-09');
 		await expect(page.getByText(/Auszählung läuft/).filter({ visible: true })).toBeVisible();

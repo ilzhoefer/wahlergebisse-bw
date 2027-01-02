@@ -1,4 +1,4 @@
-import { and, eq, inArray, like, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, like, ne, or, sql } from 'drizzle-orm';
 import type { db as DbType } from '#lib/server/db/index.ts';
 import {
 	elections,
@@ -57,13 +57,14 @@ const num = (s: string | undefined) => (s ? Number(s) : null);
 /**
  * Some small Gemeinden don't publish an election on komm.one themselves; their Landkreis does, with an
  * open-data CSV of per-Gemeinde results (e.g. Bundestagswahl 2025: ~140 Gemeinden). For every city
- * still without an `elections` row on `date`, this imports its row from its Kreis's Gemeinde CSV as
+ * without an election of its own on `date`, this imports its row from its Kreis's Gemeinde CSV as
  * one synthetic polling station — enough for every aggregate and map grain above polling stations.
  *
  * Only the two-vote format (A/B/B1, C/D Erststimmen, E/F Zweitstimmen, D<n>/F<n> per ballot number)
  * is understood; other CSVs are skipped with a log line. Ballot number n is the statewide Landesliste
  * number, so party names come from the Zweitstimme lists already crawled for this election; numbers
- * without a Landesliste are independent Erststimme candidates. Idempotent (insert-or-ignore).
+ * without a Landesliste are independent Erststimme candidates. Gemeinden imported before are imported
+ * again, so the figures follow the Kreis's count.
  */
 export async function importKreisOpenData(
 	db: Db,
@@ -71,9 +72,26 @@ export async function importKreisOpenData(
 	date: string,
 	log: Logger
 ) {
+	// Not covered by a row this import wrote itself: it has the synthetic station, or no station at all
+	// after resetElectionData.
 	const covered = new Set(
 		(
-			await db.selectDistinct({ rs: elections.rs }).from(elections).where(eq(elections.date, date))
+			await db
+				.selectDistinct({ rs: elections.rs })
+				.from(elections)
+				.leftJoin(
+					pollingStations,
+					and(
+						eq(pollingStations.electionId, elections.electionId),
+						eq(pollingStations.rs, elections.rs)
+					)
+				)
+				.where(
+					and(
+						eq(elections.date, date),
+						or(isNotNull(elections.resultId), ne(pollingStations.psId, OPEN_DATA_PS_ID))
+					)
+				)
 		).map((r) => r.rs)
 	);
 	const missing = cityList.filter((c) => !covered.has(c.rs) && c.name);
@@ -133,7 +151,10 @@ export async function importKreisOpenData(
 				const matches = cities.filter((c) => normalizeGemeindeName(c.name!) === name);
 				if (matches.length !== 1) continue; // not a missing Gemeinde (or ambiguous)
 				const city = matches[0];
-				await insertGemeinde(db, { city, date, election, csv, row, parties });
+				// One transaction, so the map never shows half a Gemeinde.
+				await db.transaction((tx) =>
+					insertGemeinde(tx as unknown as Db, { city, date, election, csv, row, parties })
+				);
 				imported++;
 				log(`${city.name}: aus Open-Data des Kreises ${kreisAgs} übernommen`);
 			}
@@ -193,7 +214,9 @@ async function landeslisten(db: Db, date: string, wahl: string): Promise<Map<num
 			and(
 				eq(elections.date, date),
 				like(elections.electionName, `${wahl}%`),
-				eq(electionParty.votetypeId, 1)
+				eq(electionParty.votetypeId, 1),
+				// Not the lists this import wrote itself, which may carry its placeholder names.
+				isNotNull(elections.resultId)
 			)
 		);
 	return new Map(rows.map((r) => [r.partyId, r]));
@@ -216,6 +239,7 @@ async function insertGemeinde(
 	const eligible = num(row.A);
 	const voters = num(row.B);
 	const postalShare = voters ? (num(row.B1) ?? 0) / voters : 0;
+	const description = postalShare < POSTAL_SHARE_THRESHOLD ? POSTAL_ELSEWHERE_MARKER : null;
 
 	await db
 		.insert(elections)
@@ -229,37 +253,56 @@ async function insertGemeinde(
 			electionId,
 			date,
 			name: `${row['gebiet-name']} (Open-Data des Kreises)`,
-			description: postalShare < POSTAL_SHARE_THRESHOLD ? POSTAL_ELSEWHERE_MARKER : null,
+			description,
 			isPostal: false
 		})
-		.onConflictDoNothing();
+		.onConflictDoUpdate({
+			target: [pollingStations.psId, pollingStations.rs, pollingStations.electionId],
+			set: { description }
+		});
 
 	// votetype 0 = Erststimmen (C invalid, D valid, D<n>), 1 = Zweitstimmen (E, F, F<n>).
-	for (const [votetypeId, invalidCol, validCol, description] of [
+	for (const [votetypeId, invalidCol, validCol, votetypeDescription] of [
 		[0, 'C', 'D', 'Erststimmen'],
 		[1, 'E', 'F', 'Zweitstimmen']
 	] as const) {
 		await db
 			.insert(electionsVotetypes)
-			.values({ rs, electionId, votetypeId, votetypeDescription: description })
+			.values({ rs, electionId, votetypeId, votetypeDescription })
 			.onConflictDoNothing();
 		const valid = num(row[validCol]);
+		const figures = {
+			votesEligible: eligible === null ? null : String(eligible),
+			voters: voters === null ? null : String(voters),
+			invalidBallots: row[invalidCol] || null,
+			validBallots: valid === null ? null : String(valid),
+			votesCast: valid === null ? null : String(valid),
+			turnout: eligible && voters !== null ? String((voters / eligible) * 100) : null
+		};
 		await db
 			.insert(electionResultPs)
-			.values({
-				rs,
-				electionId,
-				psId: OPEN_DATA_PS_ID,
-				votetypeId,
-				votesEligible: eligible === null ? null : String(eligible),
-				voters: voters === null ? null : String(voters),
-				invalidBallots: row[invalidCol] || null,
-				validBallots: valid === null ? null : String(valid),
-				votesCast: valid === null ? null : String(valid),
-				turnout: eligible && voters !== null ? String((voters / eligible) * 100) : null
-			})
-			.onConflictDoNothing();
+			.values({ rs, electionId, psId: OPEN_DATA_PS_ID, votetypeId, ...figures })
+			.onConflictDoUpdate({
+				target: [
+					electionResultPs.rs,
+					electionResultPs.electionId,
+					electionResultPs.psId,
+					electionResultPs.votetypeId
+				],
+				set: figures
+			});
 
+		// Replaced as a whole: the candidate name is part of a row's key and can change between runs.
+		await db
+			.delete(electionResult)
+			.where(
+				and(
+					eq(electionResult.rs, rs),
+					eq(electionResult.electionId, electionId),
+					eq(electionResult.psId, OPEN_DATA_PS_ID),
+					eq(electionResult.votetypeId, votetypeId)
+				)
+			);
 		for (const [col, value] of Object.entries(row)) {
 			const m = new RegExp(`^${validCol}(\\d+)$`).exec(col);
 			if (!m || value === '') continue;
@@ -273,20 +316,25 @@ async function insertGemeinde(
 			await db
 				.insert(electionParty)
 				.values({ rs, electionId, partyId, votetypeId, psId: null, ...party })
-				.onConflictDoNothing();
-			await db
-				.insert(electionResult)
-				.values({
-					rs,
-					electionId,
-					psId: OPEN_DATA_PS_ID,
-					votetypeId,
-					partyId,
-					voteCount: String(votes),
-					votePercent: valid ? String((votes / valid) * 100) : null, // percent, like komm.one's
-					candidateName: party.name ?? ''
-				})
-				.onConflictDoNothing();
+				.onConflictDoUpdate({
+					target: [
+						electionParty.rs,
+						electionParty.partyId,
+						electionParty.electionId,
+						electionParty.votetypeId
+					],
+					set: party
+				});
+			await db.insert(electionResult).values({
+				rs,
+				electionId,
+				psId: OPEN_DATA_PS_ID,
+				votetypeId,
+				partyId,
+				voteCount: String(votes),
+				votePercent: valid ? String((votes / valid) * 100) : null, // percent, like komm.one's
+				candidateName: party.name ?? ''
+			});
 		}
 	}
 }
