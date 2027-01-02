@@ -59,7 +59,10 @@ export async function mapShareMeta(
 
 	const mode = shared.modus ?? 'Stärkste Partei';
 	const view = [
-		mode === 'Hochburg' || mode === 'Veränderung' || mode === 'Stimmensplitting'
+		mode === 'Hochburg' ||
+		mode === 'Veränderung' ||
+		mode === 'Stimmensplitting' ||
+		mode === 'Briefwahl'
 			? [visualModeLabel(mode), shared.partei].filter(Boolean).join(' ')
 			: visualModeLabel(mode),
 		mode === 'Veränderung' && shared.vergleich

@@ -540,5 +540,17 @@
 	"export_no_results": "There are no results for this election.",
 	"export_busy": "Several exports are running right now. Please try again in a minute.",
 	"rate_limited": "Too many requests in a short time. Please wait a moment and try again.",
-	"daten_direct_link": "All Gemeinden of this election as ZIP (fixed link, also for scripts)"
+	"daten_direct_link": "All Gemeinden of this election as ZIP (fixed link, also for scripts)",
+	"map_mode_hint_briefwahl": "Where does a party do better by post?",
+	"map_post_label": "{party}: postal vs. in person",
+	"map_post_label_short": "Postal vs. in person",
+	"map_post_legend_brief": "Postal ahead",
+	"map_post_legend_urne": "In person ahead",
+	"map_post_no_compare": "Postal votes not counted separately",
+	"map_post_no_compare_wb": "Postal votes aren't counted per polling district",
+	"map_post_none_note": "There is no separate postal result for this municipality. Small ones often count postal and in-person votes together.",
+	"map_post_explanation": "{share} of the votes came by post.\nPer party: share in person → share by post, difference in percentage points.\nPlus: stronger by post. Minus: stronger in person.\nMunicipalities without a separate postal result have no colour and aren't counted here.",
+	"post_heading": "In person and by post",
+	"post_note": "{share} of the votes came by post. The line shows how far apart a party's shares in person and by post are.",
+	"post_difference": "Difference"
 }

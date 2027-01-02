@@ -540,5 +540,17 @@
 	"export_no_results": "Für diese Wahl liegen keine Ergebnisse vor.",
 	"export_busy": "Gerade laufen mehrere Exporte. Bitte in einer Minute erneut versuchen.",
 	"rate_limited": "Zu viele Anfragen in kurzer Zeit. Bitte kurz warten und erneut versuchen.",
-	"daten_direct_link": "Alle Gemeinden dieser Wahl als ZIP (fester Link, auch für Skripte)"
+	"daten_direct_link": "Alle Gemeinden dieser Wahl als ZIP (fester Link, auch für Skripte)",
+	"map_mode_hint_briefwahl": "Wo schneidet eine Partei per Brief besser ab?",
+	"map_post_label": "{party}: Briefwahl vs. Urne",
+	"map_post_label_short": "Briefwahl vs. Urne",
+	"map_post_legend_brief": "Brief vorn",
+	"map_post_legend_urne": "Urne vorn",
+	"map_post_no_compare": "Briefwahl nicht getrennt ausgezählt",
+	"map_post_no_compare_wb": "Briefwahl wird nicht je Wahlbezirk ausgezählt",
+	"map_post_none_note": "Für diese Gemeinde gibt es kein eigenes Briefwahl-Ergebnis. Kleine Gemeinden zählen Briefwahl und Urnenwahl oft zusammen aus.",
+	"map_post_explanation": "{share} der Stimmen kamen per Brief.\nJe Partei: Anteil an der Urne → Anteil per Brief, Unterschied in Prozentpunkten.\nPlus: per Brief stärker. Minus: an der Urne stärker.\nGemeinden ohne eigenes Briefwahl-Ergebnis haben keine Farbe und zählen hier nicht mit.",
+	"post_heading": "Urne und Briefwahl",
+	"post_note": "{share} der Stimmen kamen per Brief. Die Linie zeigt, wie weit die Anteile einer Partei an der Urne und per Brief auseinanderliegen.",
+	"post_difference": "Unterschied"
 }

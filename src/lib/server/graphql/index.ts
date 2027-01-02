@@ -16,6 +16,7 @@ import {
 	type MapInformationMode,
 	type BreakdownGrain
 } from '#lib/server/map/queries.ts';
+import type { Ballots } from '#lib/server/map/ballots.ts';
 import { memo } from '#lib/server/queryCache.ts';
 import {
 	getWahlkreisGemeinden,
@@ -28,6 +29,12 @@ import { turnoutColorScale, partyColorScale, diffColorScale } from '#lib/map/col
 const MAX_RS = 2000;
 function checkRs<T>(rs: readonly T[] | null | undefined) {
 	if (rs && rs.length > MAX_RS) throw new RumbleError(`rs: at most ${MAX_RS} entries`);
+}
+
+function ballotsOf(value: string | null | undefined): Ballots | undefined {
+	if (value == null) return undefined;
+	if (value !== 'urne' && value !== 'brief') throw new RumbleError("ballots: 'urne' or 'brief'");
+	return value;
 }
 
 /**
@@ -346,7 +353,9 @@ r.queryField('regionData', {
 		// String, not Int: `rs` values (up to 12 digits) overflow GraphQL's 32-bit Int — mirrors
 		// regionBreakdowns' own `rs` arg. Scopes the colour scale's min/max to what's actually
 		// rendered right now (see MapInformationParams.selectedRsList's doc comment).
-		rs: { type: ['String'], nullable: true }
+		rs: { type: ['String'], nullable: true },
+		// 'urne' or 'brief': only votes cast at the polling station or by post (Hochburg only).
+		ballots: { type: 'String', nullable: true }
 	},
 	resolve: ({ args }) => {
 		checkRs(args.rs);
@@ -362,7 +371,9 @@ r.queryField('regionBreakdowns', {
 		mapMode: 'String',
 		// String, not Int: `rs` values (up to 12 digits) overflow GraphQL's 32-bit Int.
 		rs: { type: ['String'], nullable: true },
-		voteType: { type: 'String', nullable: true }
+		voteType: { type: 'String', nullable: true },
+		// See regionData.
+		ballots: { type: 'String', nullable: true }
 	},
 	resolve: ({ args }) => {
 		checkRs(args.rs);
@@ -372,7 +383,8 @@ r.queryField('regionBreakdowns', {
 				rsList: args.rs?.filter((r): r is string => r !== null).map(Number),
 				electionType: args.electionType,
 				date: args.date,
-				voteType: (args.voteType as '0' | '1' | null) ?? undefined
+				voteType: (args.voteType as '0' | '1' | null) ?? undefined,
+				ballots: ballotsOf(args.ballots)
 			}).then((rows) =>
 				rows.map((row) => ({ ...row, postalElsewhere: row.postalElsewhere ?? false }))
 			)
@@ -388,6 +400,7 @@ interface RegionDataArgs {
 	party?: string | null;
 	voteType?: string | null;
 	rs?: (string | null)[] | null;
+	ballots?: string | null;
 }
 
 async function resolveRegionData(args: RegionDataArgs) {
@@ -426,7 +439,8 @@ async function resolveRegionData(args: RegionDataArgs) {
 		selectedElectionType: args.electionType,
 		selectedDate: args.date,
 		selectedParty,
-		selectedRsList
+		selectedRsList,
+		selectedBallots: ballotsOf(args.ballots)
 	});
 	const filtered =
 		votetypeFilter === null ? rows : rows.filter((r) => r.votetypeId === votetypeFilter);

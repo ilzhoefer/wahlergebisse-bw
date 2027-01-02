@@ -4,9 +4,13 @@ import {
 	BUNDESTAG,
 	GEMEINDEN,
 	GEMEINDERAT,
+	LANDTAG,
+	OPEN_DATA_GEMEINDE,
 	STUTTGART,
 	electionOf,
 	elected,
+	inWahlkreis,
+	onlyBallots,
 	totals
 } from './support/data.ts';
 import { expect, openMap, partyRow, pct, statusLine, test } from './support/test.ts';
@@ -112,6 +116,7 @@ for (const { slug, button, more, query, shows } of [
 		shows: /Erst- vs\. Zweitstimme/i
 	},
 	{ slug: 'veraenderung', button: 'Veränderung', more: false, query: BTW, shows: /ggü\. 2021/i },
+	{ slug: 'briefwahl', button: 'Briefwahl', more: true, query: BTW, shows: /Briefwahl vs\. Urne/i },
 	{ slug: 'punkte', button: 'Punkte', more: true, query: GR, shows: /1 Punkt = [\d.]+ Stimmen/i }
 ]) {
 	test(`mode ${button}`, async ({ page }) => {
@@ -140,6 +145,55 @@ test('Veränderung compares with the chosen election', async ({ page }) => {
 	// Shares are rounded after subtracting, or before: both are within 0.1.
 	const shown = await partyRow(page, 'AfD').locator('.pct').innerText();
 	expect(Number(/[\d,]+/.exec(shown)![0].replace(',', '.'))).toBeCloseTo(change, 0);
+});
+
+test.describe('Briefwahl', () => {
+	const ZWEITSTIMME = 1;
+	const ltw = electionOf(LANDTAG, '2026-03-08');
+	const LTW = 'wahl=3&datum=2026-03-08';
+	for (const { area, query, election, places } of [
+		{
+			area: 'a Gemeinde',
+			query: `${BTW}&gebiet=${BOEBLINGEN.rs}`,
+			election: btw25,
+			places: [BOEBLINGEN]
+		},
+		// Weil im Schönbuch, without a postal result of its own, isn't part of its Kreis here.
+		{ area: 'a Kreis', query: `${BTW}&gebiet=81150000000`, election: btw25, places: KREIS_BB },
+		{ area: 'the Land', query: BTW, election: btw25, places: GEMEINDEN },
+		// One Wahlkreis of a city with several: only its own Wahlbezirke.
+		{
+			area: 'a Wahlkreis',
+			query: `${LTW}&ebene=Wahlkreis&wk=1`,
+			election: ltw,
+			places: inWahlkreis(1, GEMEINDEN)
+		}
+	])
+		test(`compares both for ${area}`, async ({ page }) => {
+			await openMap(page, `${query}&stimme=z&modus=briefwahl&partei=CDU`);
+			const [urne, brief] = (['urne', 'brief'] as const).map((kind) =>
+				totals(election, onlyBallots(kind, places), ZWEITSTIMME)
+			);
+			for (const party of ['CDU', 'AfD']) {
+				const both = partyRow(page, party).locator('.secondary');
+				await expect(both).toContainText(pct(urne.share(party)));
+				await expect(both).toContainText(pct(brief.share(party)));
+				const diff = brief.share(party) - urne.share(party);
+				await expect(partyRow(page, party).locator('.pct')).toHaveText(
+					`${(diff > 0 ? '+' : '') + diff.toFixed(1).replace('.', ',')} Pkt.`
+				);
+			}
+			const votes = (t: typeof urne) => [...t.votes.values()].reduce((a, b) => a + b, 0);
+			await expect(page.locator('.explanation')).toContainText(
+				pct((votes(brief) / (votes(brief) + votes(urne))) * 100)
+			);
+		});
+
+	test('says where postal votes are not counted separately', async ({ page }) => {
+		await openMap(page, `${BTW}&gebiet=${OPEN_DATA_GEMEINDE.rs}&modus=briefwahl`);
+		await expect(page.getByText('kein eigenes Briefwahl-Ergebnis')).toBeVisible();
+		await expect(page.locator('.row')).toHaveCount(0);
+	});
 });
 
 test('choosing the Hochburg party', async ({ page }) => {

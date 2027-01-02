@@ -56,6 +56,12 @@ test('share-url', async () => {
 	// Dot map.
 	assert.equal(writeShareParams({ wahl: 2, modus: 'Punkte' }), 'wahl=2&modus=punkte');
 	assert.equal(readShareParams(new URLSearchParams('modus=punkte')).modus, 'Punkte');
+	// Postal against in-person votes.
+	assert.equal(
+		writeShareParams({ wahl: 2, modus: 'Briefwahl', partei: 'SPD' }),
+		'wahl=2&modus=briefwahl&partei=SPD'
+	);
+	assert.equal(readShareParams(new URLSearchParams('modus=briefwahl')).modus, 'Briefwahl');
 	// Embed mode.
 	assert.equal(writeShareParams({ wahl: 2, embed: true }), 'wahl=2&embed=1');
 	assert.equal(readShareParams(new URLSearchParams('embed=1')).embed, true);

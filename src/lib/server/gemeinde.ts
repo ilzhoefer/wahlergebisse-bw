@@ -18,6 +18,7 @@ import {
 import { getRegionBreakdowns, type RegionBreakdown } from '#lib/server/map/queries.ts';
 import { memo } from '#lib/server/queryCache.ts';
 import { getWahlbezirke, summarize, type WahlbezirkSummary } from '#lib/server/wahlbezirke.ts';
+import { votesCastOf } from '#lib/map/breakdown.ts';
 import { rsPrefix } from '#lib/map/rs.ts';
 import { shortCityName } from '#lib/server/map/shareMeta.ts';
 import { WAEHLERVEREINIGUNGEN_FAMILY } from '#lib/server/scraper/partyFamily.ts';
@@ -46,6 +47,8 @@ export interface ElectionHistory {
 		breakdown: RegionBreakdown | null;
 		/** Null without several Wahlbezirke; the full table comes from /api/wahlbezirke. */
 		wahlbezirke: WahlbezirkSummary | null;
+		/** Null where postal votes aren't counted separately. `share`: of all votes, in %. */
+		post: { share: number; parties: PostParty[] } | null;
 	};
 }
 
@@ -76,6 +79,16 @@ export interface GemeindePage {
 	overall: OverallTrend;
 	council: { date: string; members: CouncilMember[] } | null;
 }
+
+/** One party at the polling station ("Urne") and by post ("Brief"), in %. */
+export interface PostParty {
+	name: string;
+	color: string | null;
+	urne: number;
+	brief: number;
+}
+
+const POST_MAX_PARTIES = 8;
 
 /** Local elections first, then up to Europe — the order people look for them in. */
 const TYPE_ORDER = [6, 7, 8, 5, 4, 3, 2, 1, 9, 10];
@@ -171,6 +184,19 @@ async function load(db: Db, rs: number): Promise<GemeindePage | null> {
 			date,
 			voteType
 		});
+		const [brief, urne] = await Promise.all(
+			(['brief', 'urne'] as const).map(async (ballots) => {
+				const [b] = await getRegionBreakdowns(db, {
+					grain: 'gemeinde',
+					rsList: [rs],
+					electionType: typeId,
+					date,
+					voteType,
+					ballots
+				});
+				return b;
+			})
+		);
 		const wahlbezirke =
 			breakdown &&
 			(await getWahlbezirke(db, { rs, electionType: typeId, date, voteType }, breakdown.rows));
@@ -184,7 +210,8 @@ async function load(db: Db, rs: number): Promise<GemeindePage | null> {
 				date,
 				voteType,
 				breakdown: breakdown ?? null,
-				wahlbezirke: wahlbezirke ? summarize(wahlbezirke) : null
+				wahlbezirke: wahlbezirke ? summarize(wahlbezirke) : null,
+				post: comparePost(breakdown, brief, urne)
 			}
 		});
 	}
@@ -199,6 +226,30 @@ async function load(db: Db, rs: number): Promise<GemeindePage | null> {
 		regierungsbezirk: regionName(Number(rsPrefix(rs, 2).padEnd(11, '0'))),
 		elections,
 		council: await getCouncil(db, rs)
+	};
+}
+
+/** The largest parties of `all`, in its order. */
+function comparePost(
+	all: RegionBreakdown | undefined,
+	brief: RegionBreakdown | undefined,
+	urne: RegionBreakdown | undefined
+): ElectionHistory['latest']['post'] {
+	const [briefVotes, urneVotes] = [votesCastOf(brief), votesCastOf(urne)];
+	if (!all || briefVotes === null || urneVotes === null) return null;
+	const shareIn = (b: RegionBreakdown | undefined, name: string) =>
+		b?.rows.find((r) => r.partyName === name)?.votePercent ?? 0;
+	return {
+		share: (briefVotes / (briefVotes + urneVotes)) * 100,
+		parties: all.rows
+			.filter((r) => r.partyName !== null)
+			.slice(0, POST_MAX_PARTIES)
+			.map((r) => ({
+				name: r.partyName!,
+				color: r.color,
+				urne: shareIn(urne, r.partyName!),
+				brief: shareIn(brief, r.partyName!)
+			}))
 	};
 }
 

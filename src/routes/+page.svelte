@@ -18,6 +18,7 @@
 	import {
 		sumBreakdowns,
 		votersOf,
+		votesCastOf,
 		fmtVoteDiff,
 		rankedRow,
 		fmtDiff,
@@ -139,9 +140,10 @@
 	let selectedVisualMode = $state<VisualMode>(shared.modus ?? 'Stärkste Partei');
 	const splitting = $derived(selectedVisualMode === 'Stimmensplitting');
 	const changing = $derived(selectedVisualMode === 'Veränderung');
+	const byPost = $derived(selectedVisualMode === 'Briefwahl');
 	const dotMode = $derived(selectedVisualMode === 'Punkte');
 	/** Modes that colour by one selected party (and so show the party select). */
-	const usesParty = $derived(selectedVisualMode === 'Hochburg' || splitting || changing);
+	const usesParty = $derived(selectedVisualMode === 'Hochburg' || splitting || changing || byPost);
 	$effect(() => {
 		if (!selectedDate) return;
 		if ((splitting && !hasTwoVotes) || (changing && compareDates.length === 0))
@@ -1190,9 +1192,13 @@
 		const metric = changeMetric;
 		const serverMode: MapInformationMode = changing
 			? (metric ?? 'Hochburg')
-			: (mapInformation as MapInformationMode);
+			: byPost
+				? 'Hochburg'
+				: (mapInformation as MapInformationMode);
 		const compareDate = changing ? selectedCompareDate : null;
 		if (changing && !compareDate) return;
+		// Briefwahl = the same query for the postal votes and for the others.
+		const post = byPost;
 		const party = usesParty && !metric ? selectedParty : undefined;
 		// Stimmensplitting needs both votetypes back, so no filter.
 		const voteType = isBundestagOrLandtag && !splitting ? selectedVoteType : undefined;
@@ -1207,7 +1213,8 @@
 		for (const mode of grains) {
 			// Stuttgart's Wahlbezirke are redrawn for every election, so a same-key comparison across
 			// dates would be meaningless — left uncoloured in Veränderung.
-			if (changing && mode === 'Wahlbezirk') continue;
+			// Postal votes aren't counted per Wahlbezirk.
+			if ((changing || post) && mode === 'Wahlbezirk') continue;
 			if (mode === 'Wahlkreis' || mode === 'Wahlbezirk') {
 				perGrain.push({ mode, rsList: undefined });
 				continue;
@@ -1233,7 +1240,7 @@
 		// effect_update_depth_exceeded loop guard within a few round-trips. Same fix applied to the
 		// parties/breakdown effects. One query per grain the mosaic actually renders — merged, with the
 		// *finest* grain's legend winning (mirrors what the panel/hover card focus on).
-		const fetchGrains = (d: string) =>
+		const fetchGrains = (d: string, ballots?: 'urne' | 'brief') =>
 			Promise.all(
 				perGrain.map(({ mode, rsList }) =>
 					client.query.regionData({
@@ -1244,7 +1251,8 @@
 							mapInformation: serverMode,
 							party,
 							voteType,
-							rs: rsList
+							rs: rsList,
+							ballots
 						},
 						keyField: true,
 						legend: {
@@ -1269,119 +1277,120 @@
 		// A newer run (e.g. the restored focus of a shared link) may finish first; see the mosaic effect.
 		let superseded = false;
 		untrack(() =>
-			Promise.all([fetchGrains(date), compareDate ? fetchGrains(compareDate) : null]).then(
-				([results, before]) => {
-					untrack(() => {
-						if (superseded) return;
-						let rawItems = results.flatMap((r) => r.items) as unknown as RegionItem[];
-						const oldItems = before
-							? new Map(
-									(before.flatMap((r) => r.items) as unknown as RegionItem[]).map((i) => [i.key, i])
-								)
+			Promise.all([
+				fetchGrains(date, post ? 'brief' : undefined),
+				compareDate ? fetchGrains(compareDate) : post ? fetchGrains(date, 'urne') : null
+			]).then(([results, before]) => {
+				untrack(() => {
+					if (superseded) return;
+					let rawItems = results.flatMap((r) => r.items) as unknown as RegionItem[];
+					const oldItems = before
+						? new Map(
+								(before.flatMap((r) => r.items) as unknown as RegionItem[]).map((i) => [i.key, i])
+							)
+						: null;
+					if (oldItems && (metric === 'Stärkste Partei' || metric === '2. Stärkste Partei')) {
+						// Winner change: pale party colour where the same party led both times; where it
+						// changed hands, stripes of the old party (pale) and the new one (full); no colour
+						// where either election is missing.
+						items = rawItems.map((i) => {
+							const old = oldItems.get(i.key);
+							const was = old?.partyName;
+							const color =
+								was == null || !i.color ? null : was === i.partyName ? paleColor(i.color) : i.color;
+							const stripe: [string, string] | undefined =
+								color && was !== i.partyName && old?.color
+									? [paleColor(old.color), color]
+									: undefined;
+							// partyColor keeps the full colour for the legend swatches.
+							return { ...i, color, stripe, partyColor: i.color, notCompeting: color === null };
+						});
+						legend = results[results.length - 1]?.legend as unknown as typeof legend;
+						return;
+					}
+					if (oldItems) {
+						// Veränderung: votePercent becomes the change in points vs. the comparison date (of
+						// turnout, or the party's share), in Briefwahl the lead over the Urne; areas missing (or without the party) in either
+						// election get no comparison, not 0.
+						const valueOf = (i: RegionItem | undefined) =>
+							(metric === 'Wahlbeteiligung' ? i?.turnoutPercent : i?.votePercent) as
+								number | null | undefined;
+						rawItems = rawItems.map((i) => {
+							const now = valueOf(i);
+							const was = valueOf(oldItems.get(i.key));
+							const diff = now == null || was == null ? null : now - was;
+							return { ...i, votePercent: diff, notCompeting: diff === null };
+						});
+					}
+					// Wahlbeteiligung/Hochburg colour by a continuous min-max scale, and each grain above was
+					// queried (and thus scaled) separately server-side — a Gemeinde-grain 39.9 % can end up
+					// *lighter* than a Kreis-grain 40.6 % right next to it on the map, because each was
+					// coloured against its own grain's local range rather than one shared range for
+					// everything actually visible. Recolour the merged set here, against one shared scale
+					// built from every grain's raw values together, so two regions with a similar number
+					// always render a similar shade regardless of which grain either one came from.
+					if (mapInformation === 'Wahlbeteiligung') {
+						const values = rawItems
+							.map((i) => i.turnoutPercent as number | null | undefined)
+							.filter((v): v is number => v != null);
+						const scale = turnoutColorScale(values);
+						items = rawItems.map((i) => ({
+							...i,
+							color: i.turnoutPercent == null ? null : (scale(i.turnoutPercent as number) ?? null)
+						}));
+						legend = values.length
+							? { type: 'turnout', min: Math.min(...values), max: Math.max(...values) }
 							: null;
-						if (oldItems && (metric === 'Stärkste Partei' || metric === '2. Stärkste Partei')) {
-							// Winner change: pale party colour where the same party led both times; where it
-							// changed hands, stripes of the old party (pale) and the new one (full); no colour
-							// where either election is missing.
-							items = rawItems.map((i) => {
-								const old = oldItems.get(i.key);
-								const was = old?.partyName;
-								const color =
-									was == null || !i.color
-										? null
-										: was === i.partyName
-											? paleColor(i.color)
-											: i.color;
-								const stripe: [string, string] | undefined =
-									color && was !== i.partyName && old?.color
-										? [paleColor(old.color), color]
-										: undefined;
-								// partyColor keeps the full colour for the legend swatches.
-								return { ...i, color, stripe, partyColor: i.color, notCompeting: color === null };
-							});
-							legend = results[results.length - 1]?.legend as unknown as typeof legend;
-							return;
-						}
-						if (oldItems) {
-							// Veränderung: votePercent becomes the change in points vs. the comparison date (of
-							// turnout, or the party's share); areas missing (or without the party) in either
-							// election get no comparison, not 0.
-							const valueOf = (i: RegionItem | undefined) =>
-								(metric === 'Wahlbeteiligung' ? i?.turnoutPercent : i?.votePercent) as
-									number | null | undefined;
-							rawItems = rawItems.map((i) => {
-								const now = valueOf(i);
-								const was = valueOf(oldItems.get(i.key));
-								const diff = now == null || was == null ? null : now - was;
-								return { ...i, votePercent: diff, notCompeting: diff === null };
-							});
-						}
-						// Wahlbeteiligung/Hochburg colour by a continuous min-max scale, and each grain above was
-						// queried (and thus scaled) separately server-side — a Gemeinde-grain 39.9 % can end up
-						// *lighter* than a Kreis-grain 40.6 % right next to it on the map, because each was
-						// coloured against its own grain's local range rather than one shared range for
-						// everything actually visible. Recolour the merged set here, against one shared scale
-						// built from every grain's raw values together, so two regions with a similar number
-						// always render a similar shade regardless of which grain either one came from.
-						if (mapInformation === 'Wahlbeteiligung') {
-							const values = rawItems
-								.map((i) => i.turnoutPercent as number | null | undefined)
-								.filter((v): v is number => v != null);
-							const scale = turnoutColorScale(values);
-							items = rawItems.map((i) => ({
-								...i,
-								color: i.turnoutPercent == null ? null : (scale(i.turnoutPercent as number) ?? null)
-							}));
-							legend = values.length
-								? { type: 'turnout', min: Math.min(...values), max: Math.max(...values) }
-								: null;
-						} else if (mapInformation === 'Hochburg') {
-							const values = rawItems
-								.map((i) => i.votePercent as number | null | undefined)
-								.filter((v): v is number => v != null);
-							const origColor =
-								results
-									.map((r) => (r.legend as { color?: string | null } | null)?.color)
-									.find((c): c is string => !!c) ?? '#999999';
-							const scale = partyColorScale(values, origColor);
-							items = rawItems.map((i) => ({
-								...i,
-								color: i.votePercent == null ? null : (scale(i.votePercent as number) ?? null)
-							}));
-							legend = values.length
-								? {
-										type: 'party',
-										partyName: party ?? '',
-										color: origColor,
-										min: Math.min(...values),
-										max: Math.max(...values)
-									}
-								: null;
-						} else if (mapInformation === 'Stimmensplitting' || mapInformation === 'Veränderung') {
-							// Same shared-scale recolouring as above; votePercent is a difference in points here
-							// (Erst − Zweit, or now − comparison date).
-							const values = rawItems
-								.map((i) => i.votePercent as number | null | undefined)
-								.filter((v): v is number => v != null);
-							const scale = diffColorScale(values);
-							const bound = Math.max(0, ...values.map(Math.abs));
-							items = rawItems.map((i) => ({
-								...i,
-								color: i.votePercent == null ? null : (scale(i.votePercent as number) ?? null)
-							}));
-							legend = values.length
-								? { type: 'diff', partyName: party ?? '', min: -bound, max: bound }
-								: null;
-						} else {
-							// Stärkste/2. Stärkste Partei colour each region by a fixed per-party colour, not a
-							// scale, so no cross-grain rescaling is needed here — the finest grain's legend
-							// still wins, matching what the panel/hover card focus on.
-							items = rawItems;
-							legend = results[results.length - 1]?.legend as unknown as typeof legend;
-						}
-					});
-				}
-			)
+					} else if (mapInformation === 'Hochburg') {
+						const values = rawItems
+							.map((i) => i.votePercent as number | null | undefined)
+							.filter((v): v is number => v != null);
+						const origColor =
+							results
+								.map((r) => (r.legend as { color?: string | null } | null)?.color)
+								.find((c): c is string => !!c) ?? '#999999';
+						const scale = partyColorScale(values, origColor);
+						items = rawItems.map((i) => ({
+							...i,
+							color: i.votePercent == null ? null : (scale(i.votePercent as number) ?? null)
+						}));
+						legend = values.length
+							? {
+									type: 'party',
+									partyName: party ?? '',
+									color: origColor,
+									min: Math.min(...values),
+									max: Math.max(...values)
+								}
+							: null;
+					} else if (
+						mapInformation === 'Stimmensplitting' ||
+						mapInformation === 'Veränderung' ||
+						mapInformation === 'Briefwahl'
+					) {
+						// Same shared-scale recolouring as above; votePercent is a difference in points here
+						// (Erst − Zweit, now − comparison date, or Brief − Urne).
+						const values = rawItems
+							.map((i) => i.votePercent as number | null | undefined)
+							.filter((v): v is number => v != null);
+						const scale = diffColorScale(values);
+						const bound = Math.max(0, ...values.map(Math.abs));
+						items = rawItems.map((i) => ({
+							...i,
+							color: i.votePercent == null ? null : (scale(i.votePercent as number) ?? null)
+						}));
+						legend = values.length
+							? { type: 'diff', partyName: party ?? '', min: -bound, max: bound }
+							: null;
+					} else {
+						// Stärkste/2. Stärkste Partei colour each region by a fixed per-party colour, not a
+						// scale, so no cross-grain rescaling is needed here — the finest grain's legend
+						// still wins, matching what the panel/hover card focus on.
+						items = rawItems;
+						legend = results[results.length - 1]?.legend as unknown as typeof legend;
+					}
+				});
+			})
 		);
 		return () => {
 			superseded = true;
@@ -1397,9 +1406,9 @@
 	// section for the full rationale.
 
 	const breakdownCache = new SvelteMap<string, RegionBreakdown>();
-	/** The "other side" of the two difference modes, compared against `breakdownCache`: Zweitstimme
+	/** The "other side" of the three difference modes, compared against `breakdownCache`: Zweitstimme
 	 * breakdowns in Stimmensplitting (where `breakdownCache` holds the Erststimme), the comparison
-	 * date's in Veränderung. Empty in every other mode. */
+	 * date's in Veränderung, the Urne's in Briefwahl (`breakdownCache`: the Brief's). Empty in every other mode. */
 	const secondCache = new SvelteMap<string, RegionBreakdown>();
 	let lastBreakdownContext = '';
 
@@ -1409,12 +1418,13 @@
 		const date = selectedDate;
 		const split = splitting;
 		const compareDate = changing ? selectedCompareDate : '';
+		const post = byPost;
 		const vt = split ? '0' : isBundestagOrLandtag ? selectedVoteType : undefined;
 		const geo = displayGeojson;
 		const foc = focused;
 		if (!date || !et) return;
 
-		const context = `${et}|${date}|${vt ?? ''}|${split}|${compareDate}`;
+		const context = `${et}|${date}|${vt ?? ''}|${split}|${compareDate}|${post}`;
 		if (context !== lastBreakdownContext) {
 			breakdownCache.clear();
 			secondCache.clear();
@@ -1470,12 +1480,13 @@
 			cache: SvelteMap<string, RegionBreakdown>,
 			d: string,
 			voteType: typeof vt,
-			grainsToFetch = perGrain
+			grainsToFetch = perGrain,
+			ballots?: 'urne' | 'brief'
 		) =>
 			Promise.all(
 				grainsToFetch.map(({ mode, rsList }) =>
 					client.query.regionBreakdowns({
-						__args: { electionType: et, date: d, mapMode: mode, rs: rsList, voteType },
+						__args: { electionType: et, date: d, mapMode: mode, rs: rsList, voteType, ballots },
 						key: true,
 						turnout: true,
 						eligible: true,
@@ -1498,7 +1509,8 @@
 				});
 			});
 		untrack(() => {
-			fetchInto(breakdownCache, date, vt);
+			fetchInto(breakdownCache, date, vt, perGrain, post ? 'brief' : undefined);
+			if (post) fetchInto(secondCache, date, vt, perGrain, 'urne');
 			if (split) fetchInto(secondCache, date, '1');
 			// Wahlbezirke aren't comparable across dates (see the map-colour effect), so no compare data.
 			if (compareDate)
@@ -1727,7 +1739,7 @@
 	}
 
 	const panelSecond = $derived(
-		!splitting && !changing
+		!splitting && !changing && !byPost
 			? undefined
 			: panelWk
 				? secondCache.get(panelWk.ref)
@@ -1736,7 +1748,7 @@
 					: secondCache.get(panelKey)
 	);
 
-	/** One party's share in `a` and `b` (Erst/Zweit, or now/comparison date) and a − b — null when
+	/** One party's share in `a` and `b` (Erst/Zweit, now/comparison date, or Brief/Urne) and a − b — null when
 	 * either side lacks it (no direct candidate, didn't run, area missing, or not loaded yet). */
 	function pairOf(
 		a: RegionBreakdown | null | undefined,
@@ -1768,17 +1780,22 @@
 		};
 	}
 	/** The pair as two bar rows (party colour), shared by hover card and panel: Erst then Zweit, or
-	 * chronologically (comparison year, then this year). */
+	 * chronologically (comparison year, then this year), or Urne then Brief. */
 	function pairRows(s: NonNullable<ReturnType<typeof pairOf>>, absolute = false) {
 		const rows = changing
 			? [
 					{ key: 'b', name: compareYear, v: s.b, votes: s.bVotes },
 					{ key: 'a', name: selectedDate.slice(0, 4), v: s.a, votes: s.aVotes }
 				]
-			: [
-					{ key: 'a', name: m.map_erststimme(), v: s.a, votes: s.aVotes },
-					{ key: 'b', name: m.map_zweitstimme(), v: s.b, votes: s.bVotes }
-				];
+			: byPost
+				? [
+						{ key: 'b', name: m.wahlbezirke_urne(), v: s.b, votes: s.bVotes },
+						{ key: 'a', name: m.wahlbezirke_brief(), v: s.a, votes: s.aVotes }
+					]
+				: [
+						{ key: 'a', name: m.map_erststimme(), v: s.a, votes: s.aVotes },
+						{ key: 'b', name: m.map_zweitstimme(), v: s.b, votes: s.bVotes }
+					];
 		return rows.map(({ v, votes, ...r }) => ({
 			...r,
 			color: s.color,
@@ -1804,6 +1821,7 @@
 			selectedElectionType === KREISTAGSWAHL_TYPE) &&
 			!panelWk &&
 			!splitting &&
+			!byPost &&
 			(focused.level === 'Gemeinde' || focused.level === 'Wahlbezirk')
 	);
 	let candidateParty = $state<string | null>(null);
@@ -1954,9 +1972,13 @@
 		const changeLabel = m.map_change_label({ party: selectedPartyLabel, year: compareYear });
 		const noPairHint = splitting
 			? m.map_split_no_candidate()
-			: grain === 'Wahlbezirk'
-				? m.map_change_no_compare_wb()
-				: m.map_change_no_compare();
+			: byPost
+				? grain === 'Wahlbezirk'
+					? m.map_post_no_compare_wb()
+					: m.map_post_no_compare()
+				: grain === 'Wahlbezirk'
+					? m.map_change_no_compare_wb()
+					: m.map_change_no_compare();
 		if (changeMetric === 'Stärkste Partei' || changeMetric === '2. Stärkste Partei') {
 			// Winner change: "gewechselt"/"gleich" plus who led then and now.
 			const rank = changeMetric === 'Stärkste Partei' ? 0 : 1;
@@ -1993,7 +2015,7 @@
 				hint: rows.length ? drillHint : noPairHint
 			};
 		}
-		if (splitting || changing) {
+		if (splitting || changing || byPost) {
 			// The difference in points as the mode row; rows show both shares.
 			const s = pairOf(hoverBreakdown, secondCache.get(hoveredKey!));
 			return {
@@ -2002,10 +2024,15 @@
 				turnoutLabel,
 				turnoutValue,
 				metric: {
-					label: splitting ? m.map_hover_split_metric({ party: selectedParty }) : changeLabel,
+					label: splitting
+						? m.map_hover_split_metric({ party: selectedParty })
+						: byPost
+							? m.map_post_label({ party: selectedParty })
+							: changeLabel,
 					value: !s
 						? '–'
-						: absoluteValues
+						: // Fewer people vote by post: only shares compare.
+							absoluteValues && !byPost
 							? fmtVoteDiff(s.aVotes == null || s.bVotes == null ? null : s.aVotes - s.bVotes)
 							: fmtDiff(s.diff)
 				},
@@ -2072,9 +2099,11 @@
 				: m.map_split_no_candidate()
 			: changing
 				? m.map_change_label_short({ year: compareYear })
-				: panelBreakdown?.seatTotal != null
-					? m.map_stat_sitze()
-					: ''
+				: byPost
+					? m.map_post_label_short()
+					: panelBreakdown?.seatTotal != null
+						? m.map_stat_sitze()
+						: ''
 	);
 	// Empty = no third stat (a leaf has no sub-areas to count).
 	const panelUnitLabel = $derived(
@@ -2096,9 +2125,9 @@
 				: String(scopedGeojson.features.length)
 	);
 	const PANEL_TOP_N = 9;
-	/** Veränderung: "old → new" under the name and the change in points as the value. */
 	/** Veränderung: "old → new" under the name, the change in points as the value, and both years as
-	 * bars on one scale (`scaleMax` = 100 %) so their lengths compare directly. */
+	 * bars on one scale (`scaleMax` = 100 %) so their lengths compare directly. Briefwahl: the same with
+	 * Urne → Brief. */
 	function withChange(
 		row: PanelRow,
 		now: number | null | undefined,
@@ -2107,7 +2136,7 @@
 		/** Vote counts (now, then) for the "Stimmen" setting. */
 		votes: [number | null | undefined, number | null | undefined] = [null, null]
 	): PanelRow {
-		if (!changing) return row;
+		if (!changing && !byPost) return row;
 		const width = (v: number) => barWidth((v / scaleMax) * 100);
 		const [nowVotes, oldVotes] = votes;
 		return {
@@ -2115,13 +2144,14 @@
 			secondary: absoluteValues
 				? `${fmtNum(oldVotes)} → ${fmtNum(nowVotes)}`
 				: `${fmtPct(old)} → ${fmtPct(now)}`,
-			pct: absoluteValues
-				? nowVotes == null || oldVotes == null
-					? '–'
-					: fmtVoteDiff(nowVotes - oldVotes)
-				: now == null || old == null
-					? '–'
-					: fmtDiff(now - old),
+			pct:
+				absoluteValues && !byPost
+					? nowVotes == null || oldVotes == null
+						? '–'
+						: fmtVoteDiff(nowVotes - oldVotes)
+					: now == null || old == null
+						? '–'
+						: fmtDiff(now - old),
 			widthPercent: now == null ? row.widthPercent : width(now),
 			oldWidthPercent: old == null ? null : width(old)
 		};
@@ -2271,6 +2301,21 @@
 	 * Gemeinde lists joint lists on their own, see splitLists on the server; the Land total is re-derived
 	 * from vote counts and always sums to exactly 100 %, so the note — which says "over 100 %" — never
 	 * shows there.) */
+	/** Briefwahl: this place's postal votes aren't counted separately. */
+	const noPostNote = $derived(
+		byPost && panelBreakdown && panelBreakdown.rows.length === 0
+			? focused.level === 'Wahlbezirk' && !panelWk
+				? m.map_post_no_compare_wb()
+				: m.map_post_none_note()
+			: null
+	);
+	/** Briefwahl: how much of the vote came by post, e.g. "37 %". */
+	const postShare = $derived.by(() => {
+		if (!byPost) return null;
+		const [brief, urne] = [panelBreakdown, panelSecond].map(votesCastOf);
+		return brief == null || urne == null ? null : (brief / (brief + urne)) * 100;
+	});
+
 	const jointListNote = $derived(
 		panelBreakdown && panelBreakdown.rows.reduce((sum, r) => sum + (r.votePercent ?? 0), 0) > 100.05
 			? m.map_panel_joint_list_note()
@@ -2284,6 +2329,7 @@
 
 	const urnOnlyNote = $derived(
 		STUTTGART_URN_ONLY_DATES.has(selectedDate) &&
+			!byPost &&
 			!panelWk &&
 			focused.rs === STUTTGART_RS &&
 			(focused.level === 'Wahlbezirk' || (focused.level === 'Gemeinde' && !leaf))
@@ -2293,6 +2339,7 @@
 
 	const postalEstimatedNote = $derived(
 		wahlbezirkPostalEstimated(selectedDate) &&
+			!byPost &&
 			!panelWk &&
 			(focused.level === 'Wahlbezirk' ||
 				(focused.level === 'Gemeinde' && focused.rs !== null && bezirkGemeinden.has(focused.rs)))
@@ -2310,7 +2357,7 @@
 	const modeBadgeText = $derived(
 		wahlkreisActive
 			? m.map_mode_wahlkreis()
-			: splitting || changing || dotMode
+			: splitting || changing || byPost || dotMode
 				? visualModeLabel(selectedVisualMode)
 				: hasTwoVotes
 					? selectedVoteType === '0'
@@ -2337,15 +2384,17 @@
 	const legendTitle = $derived(
 		changing
 			? m.map_change_label({ party: selectedPartyLabel, year: compareYear })
-			: legendMode === 'party'
-				? visualModeLabel(
-						selectedVisualMode === '2. Stärkste Partei' ? '2. Stärkste Partei' : 'Stärkste Partei'
-					)
-				: legendMode === 'turnout'
-					? m.map_info_wahlbeteiligung()
-					: legendMode === 'diff'
-						? m.map_split_diff_label({ party: selectedParty })
-						: m.map_legend_title_hochburg({ party: selectedParty })
+			: byPost
+				? m.map_post_label({ party: selectedParty })
+				: legendMode === 'party'
+					? visualModeLabel(
+							selectedVisualMode === '2. Stärkste Partei' ? '2. Stärkste Partei' : 'Stärkste Partei'
+						)
+					: legendMode === 'turnout'
+						? m.map_info_wahlbeteiligung()
+						: legendMode === 'diff'
+							? m.map_split_diff_label({ party: selectedParty })
+							: m.map_legend_title_hochburg({ party: selectedParty })
 	);
 	const legendNote = $derived(
 		legendMode === 'party'
@@ -2492,6 +2541,7 @@
 					: null}
 				onToggleAbsolute={() => (absoluteValues = !absoluteValues)}
 				notes={[
+					noPostNote,
 					missingNote,
 					jointListNote,
 					urnOnlyNote,
@@ -2504,9 +2554,13 @@
 						? m.map_change_explanation_winner({ metric: selectedPartyLabel, year: compareYear })
 						: changing
 							? m.map_change_explanation({ year: compareYear })
-							: dotMode && dotData
-								? m.map_dots_explanation({ n: fmtNum(dotData.perDot) })
-								: null}
+							: byPost
+								? postShare === null
+									? null
+									: m.map_post_explanation({ share: fmtPct(postShare) })
+								: dotMode && dotData
+									? m.map_dots_explanation({ n: fmtNum(dotData.perDot) })
+									: null}
 				seats={panelBreakdown?.seatTotal
 					? panelBreakdown.rows.map((r) => ({
 							name: r.partyName,
@@ -2575,8 +2629,16 @@
 					hochburgMaxLabel={legend.max !== undefined ? `${legend.max.toFixed(0)} %` : ''}
 					diffMinLabel={legend.min !== undefined ? fmtDiff(legend.min) : ''}
 					diffMaxLabel={legend.max !== undefined ? fmtDiff(legend.max) : ''}
-					diffPlusWord={changing ? m.map_change_legend_gain() : m.map_split_legend_erst_ahead()}
-					diffMinusWord={changing ? m.map_change_legend_loss() : m.map_split_legend_zweit_ahead()}
+					diffPlusWord={changing
+						? m.map_change_legend_gain()
+						: byPost
+							? m.map_post_legend_brief()
+							: m.map_split_legend_erst_ahead()}
+					diffMinusWord={changing
+						? m.map_change_legend_loss()
+						: byPost
+							? m.map_post_legend_urne()
+							: m.map_split_legend_zweit_ahead()}
 					markerPercent={hoveredLegendMarkerPercent}
 				/>
 			{/if}

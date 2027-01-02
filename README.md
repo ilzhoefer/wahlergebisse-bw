@@ -16,8 +16,8 @@ What works today:
   - **Ebenen:** results by Regierungsbezirk, Kreis, Gemeinde and Wahlbezirk. For Bundestags- and
     Landtagswahlen, also by Wahlkreis, including who won each Wahlkreis's mandate(s).
   - **Colouring modes:** Stärkste / Zweitstärkste Partei, Wahlbeteiligung, Hochburg (one party's
-    share), Stimmensplitting, Veränderung (change against an earlier election) and Punkte (dot
-    density).
+    share), Stimmensplitting, Veränderung (change against an earlier election), Briefwahl (postal
+    against in-person votes) and Punkte (dot density).
   - **Side panel:** results per region, candidate results, and search by place or candidate name.
   - **Share links:** every view can be copied as a link that restores it.
   - **Embedding:** `?embed=1` shows the map alone; the panel's "Einbetten" button copies an iframe
@@ -26,7 +26,7 @@ What works today:
     now), the map shows "Auszählung läuft" and offers to load newer results; embeds reload by
     themselves.
 - **Gemeinde pages** (`/gemeinde/[rs]`): every election in one municipality: latest result with
-  seats, every Wahlbezirk in a sortable table with each party's strongest and weakest, a trend chart
+  seats, each party's share in person and by post, every Wahlbezirk in a sortable table with each party's strongest and weakest, a trend chart
   per party family, turnout over time, the current Gemeinderat and its Listenspringer. Listed in `/sitemap.xml`.
 - **Candidate pages** (`/kandidat/[name]`): every Gemeinderat/Kreistag candidacy under a name, with
   list position, votes, rank within the list and whether elected.

@@ -288,6 +288,7 @@ export type Query = {
 		party?: String | null | undefined;
 		voteType?: String | null | undefined;
 		rs?: String[] | null | undefined;
+		ballots?: String | null | undefined;
 	}) => RegionData;
 	regionBreakdowns: (p: {
 		electionType: Int;
@@ -295,6 +296,7 @@ export type Query = {
 		mapMode: String;
 		rs?: String[] | null | undefined;
 		voteType?: String | null | undefined;
+		ballots?: String | null | undefined;
 	}) => RegionBreakdown[];
 };
 

@@ -14,7 +14,8 @@ import {
 	electionOf,
 	elected,
 	stationResult,
-	totals
+	totals,
+	onlyBallots
 } from './support/data.ts';
 import { expect, pct, scan, test } from './support/test.ts';
 
@@ -65,6 +66,24 @@ test.describe('Gemeinde page', () => {
 		await page.locator('#wahl-6').getByRole('link', { name: 'Auf der Karte →' }).click();
 		await expect(page).toHaveURL(new RegExp(`gebiet=${BOEBLINGEN.rs}`));
 	});
+});
+
+test('the Gemeinde page compares Urne and Briefwahl', async ({ page }) => {
+	const btw = electionOf(BUNDESTAG, '2025-02-23');
+	const [urne, brief] = (['urne', 'brief'] as const).map((kind) =>
+		totals(btw, onlyBallots(kind, [BOEBLINGEN]), 1)
+	);
+	const table = page.locator('#wahl-2').getByRole('table');
+	await page.goto(`/gemeinde/${BOEBLINGEN.rs}`);
+	for (const { name } of btw.lists) {
+		const row = table.getByRole('row').filter({ has: page.getByRole('rowheader', { name }) });
+		await expect(row.getByRole('cell').nth(0)).toHaveText(pct(urne.share(name)));
+		await expect(row.getByRole('cell').nth(1)).toHaveText(pct(brief.share(name)));
+	}
+	// Its postal votes aren't counted separately.
+	await page.goto(`/gemeinde/${OPEN_DATA_GEMEINDE.rs}`);
+	await expect(page.locator('#wahl-2')).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Urne und Briefwahl' })).toHaveCount(0);
 });
 
 test.describe('Wahlbezirke on the Gemeinde page', () => {

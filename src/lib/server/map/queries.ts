@@ -2,6 +2,7 @@ import { and, desc, eq, ilike, inArray, sql } from 'drizzle-orm';
 import type { db as DbType } from '#lib/server/db/index.ts';
 import { KREISFREIE_STADT_RS } from '#lib/map/rs.ts';
 import { mixColors } from '#lib/map/colors.ts';
+import { getBallotRows, getIncomparable, type Ballots } from '#lib/server/map/ballots.ts';
 import { postalElsewhereRs } from '#lib/server/scraper/kreisOpenData.ts';
 import {
 	elections,
@@ -243,7 +244,16 @@ export interface MapInformationParams {
 	 * mosaic, not every region of that grain statewide (whose extremes can sit far outside the area the
 	 * user actually drilled into). Ignored for Wahlkreis, which has no rs-scoped view to begin with. */
 	selectedRsList?: number[];
+	/** Hochburg only: the share among these votes instead of all. */
+	selectedBallots?: Ballots;
 }
+
+/** Postal votes aren't counted per Wahlbezirk. */
+const BALLOT_GRAINS: Partial<Record<MapMode, 'gemeinde' | 'kreis' | 'regierungsbezirk'>> = {
+	Gemeinde: 'gemeinde',
+	Kreis: 'kreis',
+	Regierungsbezirk: 'regierungsbezirk'
+};
 
 /** Comma-joined for inlining into a raw `rs in (...)` SQL fragment below — built from our own fixed
  * constant, never user input, so `sql.raw` here carries no injection risk. */
@@ -314,9 +324,24 @@ export async function getMapInformation(db: Db, params: MapInformationParams) {
 		selectedElectionType,
 		selectedDate,
 		selectedParty,
-		selectedRsList
+		selectedRsList,
+		selectedBallots
 	} = params;
 	const isDistrict = selectedMapMode === 'Wahlkreis';
+	if (selectedBallots) {
+		const grain = isDistrict ? 'wahlkreis' : BALLOT_GRAINS[selectedMapMode];
+		if (!grain) return [];
+		const rows = await getBallotRows(db, {
+			grain,
+			electionType: selectedElectionType,
+			date: selectedDate,
+			ballots: selectedBallots,
+			rsList: selectedRsList
+		});
+		return rows
+			.filter((r) => r.nameShort === selectedParty)
+			.map(({ area, ...r }) => (isDistrict ? { ...r, districtId: area } : { ...r, rs: area }));
+	}
 	const grainFilter = regionGrainFilter(selectedMapMode);
 	const rsListFilter =
 		!isDistrict && selectedRsList
@@ -604,6 +629,9 @@ export interface RegionBreakdownParams {
 	electionType: number;
 	date: string;
 	voteType?: '0' | '1';
+	/** Only these votes, without seats; `rows` is empty where they aren't counted separately. Turnout and
+	 * eligible voters stay those of the whole area. */
+	ballots?: Ballots;
 }
 
 /**
@@ -707,10 +735,19 @@ async function getRegionBreakdownsBase(
 	db: Db,
 	params: RegionBreakdownParams
 ): Promise<RegionBreakdown[]> {
-	const { grain, electionType, date, voteType } = params;
+	const { grain, electionType, date, voteType, ballots } = params;
 	const votetypeFilter = voteType === undefined ? null : Number(voteType);
 	const rsList = params.rsList ?? [];
 	if (grain !== 'wahlbezirk' && grain !== 'wahlkreis' && rsList.length === 0) return [];
+
+	const ballotRows = async () =>
+		ballots && grain !== 'wahlbezirk'
+			? (await getBallotRows(db, { grain, electionType, date, ballots, rsList })).map((r) => ({
+					...r,
+					rs: r.area,
+					key: String(r.area)
+				}))
+			: [];
 
 	if (grain === 'wahlkreis') {
 		const metaRows = await db
@@ -727,23 +764,28 @@ async function getRegionBreakdownsBase(
 					eq(electionResultAggregateMetaDistrict.date, date)
 				)
 			);
-		const partyRows = await db
-			.select({
-				key: sql<string>`${electionResultAggregatePartyDistrict.districtId}::text`,
-				votetypeId: electionResultAggregatePartyDistrict.votetypeId,
-				votePercent: electionResultAggregatePartyDistrict.votePercent,
-				voteCount: electionResultAggregatePartyDistrict.voteCount,
-				color: electionResultAggregatePartyDistrict.color,
-				nameShort: party.nameShort
-			})
-			.from(electionResultAggregatePartyDistrict)
-			.innerJoin(party, eq(electionResultAggregatePartyDistrict.partyFamilyId, party.partyFamilyId))
-			.where(
-				and(
-					eq(electionResultAggregatePartyDistrict.electionType, electionType),
-					eq(electionResultAggregatePartyDistrict.date, date)
-				)
-			);
+		const partyRows = ballots
+			? await ballotRows()
+			: await db
+					.select({
+						key: sql<string>`${electionResultAggregatePartyDistrict.districtId}::text`,
+						votetypeId: electionResultAggregatePartyDistrict.votetypeId,
+						votePercent: electionResultAggregatePartyDistrict.votePercent,
+						voteCount: electionResultAggregatePartyDistrict.voteCount,
+						color: electionResultAggregatePartyDistrict.color,
+						nameShort: party.nameShort
+					})
+					.from(electionResultAggregatePartyDistrict)
+					.innerJoin(
+						party,
+						eq(electionResultAggregatePartyDistrict.partyFamilyId, party.partyFamilyId)
+					)
+					.where(
+						and(
+							eq(electionResultAggregatePartyDistrict.electionType, electionType),
+							eq(electionResultAggregatePartyDistrict.date, date)
+						)
+					);
 		return assembleBreakdowns(
 			metaRows.filter((r) => votetypeFilter === null || r.votetypeId === votetypeFilter),
 			partyRows.filter((r) => votetypeFilter === null || r.votetypeId === votetypeFilter),
@@ -774,31 +816,33 @@ async function getRegionBreakdownsBase(
 					eq(electionResultAggregateMetaPs.date, date)
 				)
 			);
-		const partyRows = await db
-			.selectDistinct({
-				key: sql<string>`split_part(coalesce(${pollingStations.name}, ''), ' ', 1)`,
-				votetypeId: electionResultAggregatePartyPs.votetypeId,
-				votePercent: electionResultAggregatePartyPs.votePercent,
-				voteCount: electionResultAggregatePartyPs.voteCount,
-				color: electionResultAggregatePartyPs.color,
-				nameShort: party.nameShort
-			})
-			.from(electionResultAggregatePartyPs)
-			.innerJoin(party, eq(electionResultAggregatePartyPs.partyFamilyId, party.partyFamilyId))
-			.innerJoin(
-				pollingStations,
-				and(
-					eq(electionResultAggregatePartyPs.psId, pollingStations.psId),
-					eq(electionResultAggregatePartyPs.rs, pollingStations.rs),
-					eq(electionResultAggregatePartyPs.date, pollingStations.date)
-				)
-			)
-			.where(
-				and(
-					eq(electionResultAggregatePartyPs.electionType, electionType),
-					eq(electionResultAggregatePartyPs.date, date)
-				)
-			);
+		const partyRows = ballots
+			? []
+			: await db
+					.selectDistinct({
+						key: sql<string>`split_part(coalesce(${pollingStations.name}, ''), ' ', 1)`,
+						votetypeId: electionResultAggregatePartyPs.votetypeId,
+						votePercent: electionResultAggregatePartyPs.votePercent,
+						voteCount: electionResultAggregatePartyPs.voteCount,
+						color: electionResultAggregatePartyPs.color,
+						nameShort: party.nameShort
+					})
+					.from(electionResultAggregatePartyPs)
+					.innerJoin(party, eq(electionResultAggregatePartyPs.partyFamilyId, party.partyFamilyId))
+					.innerJoin(
+						pollingStations,
+						and(
+							eq(electionResultAggregatePartyPs.psId, pollingStations.psId),
+							eq(electionResultAggregatePartyPs.rs, pollingStations.rs),
+							eq(electionResultAggregatePartyPs.date, pollingStations.date)
+						)
+					)
+					.where(
+						and(
+							eq(electionResultAggregatePartyPs.electionType, electionType),
+							eq(electionResultAggregatePartyPs.date, date)
+						)
+					);
 		return assembleBreakdowns(
 			metaRows.filter((r) => votetypeFilter === null || r.votetypeId === votetypeFilter),
 			partyRows.filter((r) => votetypeFilter === null || r.votetypeId === votetypeFilter),
@@ -824,30 +868,33 @@ async function getRegionBreakdownsBase(
 				inArray(electionResultAggregateMetaRegion.rs, rsList)
 			)
 		);
-	const partyRowsRaw = await db
-		.select({
-			rs: electionResultAggregatePartyRegion.rs,
-			key: sql<string>`${electionResultAggregatePartyRegion.rs}::text`,
-			votetypeId: electionResultAggregatePartyRegion.votetypeId,
-			votePercent: electionResultAggregatePartyRegion.votePercent,
-			voteCount: electionResultAggregatePartyRegion.voteCount,
-			color: electionResultAggregatePartyRegion.color,
-			nameShort: party.nameShort,
-			partyFamilyId: electionResultAggregatePartyRegion.partyFamilyId
-		})
-		.from(electionResultAggregatePartyRegion)
-		.innerJoin(party, eq(electionResultAggregatePartyRegion.partyFamilyId, party.partyFamilyId))
-		.where(
-			and(
-				eq(electionResultAggregatePartyRegion.electionType, electionType),
-				eq(electionResultAggregatePartyRegion.date, date),
-				inArray(electionResultAggregatePartyRegion.rs, rsList)
-			)
-		);
+	const partyRowsRaw = ballots
+		? await ballotRows()
+		: await db
+				.select({
+					rs: electionResultAggregatePartyRegion.rs,
+					key: sql<string>`${electionResultAggregatePartyRegion.rs}::text`,
+					votetypeId: electionResultAggregatePartyRegion.votetypeId,
+					votePercent: electionResultAggregatePartyRegion.votePercent,
+					voteCount: electionResultAggregatePartyRegion.voteCount,
+					color: electionResultAggregatePartyRegion.color,
+					nameShort: party.nameShort,
+					partyFamilyId: electionResultAggregatePartyRegion.partyFamilyId
+				})
+				.from(electionResultAggregatePartyRegion)
+				.innerJoin(party, eq(electionResultAggregatePartyRegion.partyFamilyId, party.partyFamilyId))
+				.where(
+					and(
+						eq(electionResultAggregatePartyRegion.electionType, electionType),
+						eq(electionResultAggregatePartyRegion.date, date),
+						inArray(electionResultAggregatePartyRegion.rs, rsList)
+					)
+				);
 
 	const seatsHere =
-		(electionType === GEMEINDERATSWAHL_TYPE && grain === 'gemeinde') ||
-		(electionType === KREISTAGSWAHL_TYPE && grain === 'kreis');
+		!ballots &&
+		((electionType === GEMEINDERATSWAHL_TYPE && grain === 'gemeinde') ||
+			(electionType === KREISTAGSWAHL_TYPE && grain === 'kreis'));
 	const seatCounts = seatsHere ? await getSeatCounts(db, rsList, electionType, date) : null;
 
 	let partyRows = partyRowsRaw
@@ -874,7 +921,7 @@ async function getRegionBreakdownsBase(
 		// where it's a single person (see getErststimmeCandidates), like at Wahlkreis grain.
 		const independentsOnly = (l: SplitList) =>
 			(electionType === 2 || electionType === 3) && l.families.every((f) => f === SONSTIGE_FAMILY);
-		const lists = (await getSplitLists(db, rsList, splitGrain, electionType, date)).filter(
+		const lists = (await getSplitLists(db, rsList, splitGrain, electionType, date, ballots)).filter(
 			(l) => (votetypeFilter === null || l.votetypeId === votetypeFilter) && !independentsOnly(l)
 		);
 		if (lists.length > 0)
@@ -925,13 +972,20 @@ async function getSplitLists(
 	rsList: number[],
 	grain: 'gemeinde' | 'kreis',
 	electionType: number,
-	date: string
+	date: string,
+	ballots?: Ballots
 ): Promise<SplitList[]> {
 	const rsOf = (alias: string) =>
 		grain === 'kreis'
 			? sql.raw(`rpad(substr(${alias}.rs::text, 1, 4), 11, '0')::bigint`)
 			: sql.raw(`${alias}.rs`);
 	const listKey = grain === 'kreis' ? sql`ep.name` : sql`er.party_id`;
+	const incomparable = ballots ? await getIncomparable(db, electionType, date) : [];
+	const ofKind = ballots
+		? sql`JOIN polling_stations ps ON ps.rs = er.rs AND ps.election_id = er.election_id
+				AND ps.ps_id = er.ps_id AND (ps.is_postal IS TRUE) = ${ballots === 'brief'}
+			${incomparable.length ? sql`WHERE er.rs NOT IN (${sql.join(incomparable, sql`, `)})` : sql``}`
+		: sql``;
 	const result = await db.execute(sql`
 		WITH fam AS (
 			SELECT epf.rs, epf.election_id, epf.party_id, epf.votetype_id,
@@ -951,6 +1005,7 @@ async function getSplitLists(
 			AND er.party_id = fam.party_id AND er.votetype_id = fam.votetype_id
 		JOIN election_party ep ON ep.rs = fam.rs AND ep.election_id = fam.election_id
 			AND ep.party_id = fam.party_id AND ep.votetype_id = fam.votetype_id
+		${ofKind}
 		GROUP BY 1, 2, 3, ${listKey}
 	`);
 	return (result as unknown as Record<string, unknown>[]).map((r) => ({

@@ -4,6 +4,7 @@
 	import SiteHeader from '#lib/components/SiteHeader.svelte';
 	import PageMeta from '#lib/components/PageMeta.svelte';
 	import TrendChart from '#lib/components/TrendChart.svelte';
+	import PostSection from '#lib/components/PostSection.svelte';
 	import WahlbezirkSection from '#lib/components/WahlbezirkSection.svelte';
 	import GemeindeTrend from '#lib/components/GemeindeTrend.svelte';
 	import SeatChart from '#lib/components/map/SeatChart.svelte';
@@ -222,6 +223,9 @@
 					</button>
 				{/if}
 
+				{#if e.latest.post}
+					<PostSection {...e.latest.post} />
+				{/if}
 				{#if e.latest.wahlbezirke}
 					<!-- Another Gemeinde or a newer result must not keep the table that is open. -->
 					{#key `${g.rs}|${e.latest.date}`}

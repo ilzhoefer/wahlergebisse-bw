@@ -1980,6 +1980,14 @@ export const schema = {
 										}
 									}
 								}
+							},
+							{
+								name: 'ballots',
+								type: {
+									kind: 'SCALAR',
+									name: 'String',
+									ofType: null
+								}
 							}
 						]
 					},
@@ -2049,6 +2057,14 @@ export const schema = {
 							},
 							{
 								name: 'voteType',
+								type: {
+									kind: 'SCALAR',
+									name: 'String',
+									ofType: null
+								}
+							},
+							{
+								name: 'ballots',
 								type: {
 									kind: 'SCALAR',
 									name: 'String',
