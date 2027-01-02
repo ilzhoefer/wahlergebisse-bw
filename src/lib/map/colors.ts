@@ -122,6 +122,12 @@ export function stripeImage(a: string, b: string, size = 20) {
 	return { width: size, height: size, data };
 }
 
+/** Both ends of a party's scale: its colour lightened and darkened. */
+const partyColorEnds = (hex: string) => [adjustLightness(hex, 0.5), adjustLightness(hex, -0.5)];
+/** Legend bar for `partyColorScale`, from the lowest share to the highest. */
+export const partyGradientCss = (hex: string) =>
+	`linear-gradient(to right, ${partyColorEnds(hex).join(', ')})`;
+
 /**
  * Port of shiny_colorscale_party: an interpolated scale from a lightened to a darkened version of
  * one party's brand color, over the vote-share values present. Used for the "Hochburg" map mode.
@@ -131,8 +137,7 @@ export function partyColorScale(
 	partyColorHex: string
 ): (value: number) => string | undefined {
 	const values = votePercentValues.filter((v) => Number.isFinite(v));
-	const light = adjustLightness(partyColorHex, 0.5);
-	const dark = adjustLightness(partyColorHex, -0.5);
+	const [light, dark] = partyColorEnds(partyColorHex);
 	if (values.length === 0) return () => undefined;
 	const min = Math.min(...values);
 	const max = Math.min(100, Math.max(...values));

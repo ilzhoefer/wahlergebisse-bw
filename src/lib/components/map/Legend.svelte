@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { diffGradientCss } from '#lib/map/colors.ts';
+	import { diffGradientCss, partyGradientCss } from '#lib/map/colors.ts';
 
 	interface PartyEntry {
 		name: string;
@@ -34,7 +34,7 @@
 		partyEntries = [],
 		turnoutMinLabel,
 		turnoutMaxLabel,
-		hochburgColor,
+		hochburgColor = '#999999',
 		hochburgMinLabel,
 		hochburgMaxLabel,
 		diffMinLabel,
@@ -92,10 +92,7 @@
 	{:else}
 		<div>
 			<div class="gradient-wrap">
-				<div
-					class="gradient"
-					style="background: linear-gradient(to right, white, {hochburgColor})"
-				></div>
+				<div class="gradient" style="background: {partyGradientCss(hochburgColor)}"></div>
 				{#if markerPercent !== null}
 					<div class="marker" style="left: {markerPercent}%"></div>
 				{/if}
