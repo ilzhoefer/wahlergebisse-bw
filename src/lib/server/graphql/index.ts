@@ -218,6 +218,8 @@ const RegionBreakdownRef = r.objectType('RegionBreakdown', {
 		eligible: { type: 'Float', nullable: true },
 		seatTotal: { type: 'Int', nullable: true },
 		postalElsewhere: 'Boolean',
+		stations: 'Int',
+		stationsMissing: 'Int',
 		rows: [RegionBreakdownRowRef]
 	}
 });
@@ -393,6 +395,8 @@ r.queryField('regionBreakdowns', {
 				rows.map((row) => ({
 					...row,
 					postalElsewhere: row.postalElsewhere ?? false,
+					stations: row.stations ?? 0,
+					stationsMissing: row.stationsMissing ?? 0,
 					rows: row.rows.map((r) => ({ ...r, families: r.families ?? [] }))
 				}))
 			)

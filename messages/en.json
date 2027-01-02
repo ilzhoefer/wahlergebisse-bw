@@ -96,6 +96,7 @@
 	"map_panel_footnote_leaf": "Deepest level reached.",
 	"map_panel_footnote_drill": "Click a region on the map to go one level deeper.",
 	"map_panel_missing_note": "No results for {missing} of {total} municipalities in this area, so the figures are incomplete.",
+	"map_panel_missing_stations_note": "There are no results for {missing} of {total} polling districts in this area, so the figures are incomplete.",
 	"map_mandate_direct": "Direct mandate",
 	"map_mandate_winner_no_seat": "Constituency won, no seat",
 	"map_mandate_no_seat_note": "Not covered by second votes: the {party} won more constituencies in Baden-Württemberg than its second votes entitle it to seats. This constituency therefore has no directly elected member of the Bundestag.",

@@ -489,6 +489,48 @@ test('Wahlbezirke whose result file is empty come from the open data', async ({ 
 	}
 });
 
+test('missing Wahlbezirke are pointed out wherever they change the figures', async ({ page }) => {
+	const btw = electionOf(BUNDESTAG, '2025-02-23');
+	const { ags, rs, stations } = BOEBLINGEN;
+	// One without any result, one without its Zweitstimmen.
+	for (const result of [`${stations[1].id}_0`, `${stations[1].id}_1`, `${stations[2].id}_1`])
+		await kommOneAnswers(
+			`/wahltermin-20250223/${ags}/daten/api/wahl_${btw.id}/ergebnis_ebene_6_id_${result}.json`,
+			null
+		);
+	await crawl(page.request, btw, { fullRun: true });
+
+	const count = (gemeinden: Gemeinde[]) => gemeinden.reduce((n, g) => n + g.stations.length, 0);
+	const inKreis = btw.gemeinden.filter((g) => g.ags.startsWith(ags.slice(0, 5)));
+	const note = page.getByText(/^Für [\d.]+ von [\d.]+ Wahlbezirken/);
+	const text = (missing: number, all: number) => `Für ${missing} von ${all} Wahlbezirken`;
+	const btwMap = 'wahl=2&datum=2025-02-23';
+	for (const [view, missing, all] of [
+		[`stimme=z&gebiet=${rs}`, 2, stations.length],
+		[`stimme=e&gebiet=${rs}`, 1, stations.length],
+		[`stimme=z&gebiet=${String(rs).slice(0, 4)}0000000`, 2, count(inKreis)],
+		['stimme=z', 2, count(btw.gemeinden)]
+	] as const) {
+		await openMap(page, `${btwMap}&${view}`);
+		await expect(note).toContainText(text(missing, all));
+	}
+	// Böblingen's Wahlkreis.
+	await openMap(page, `${btwMap}&stimme=z&ebene=Wahlkreis&wk=260`);
+	await expect(note).toContainText('Für 2 von ');
+	await page.goto(`/gemeinde/${rs}`);
+	await expect(page.locator('#wahl-2')).toContainText(text(2, stations.length));
+
+	// Not where nothing is missing, nor once the results are there.
+	await openMap(page, `${btwMap}&stimme=z&gebiet=${KARLSRUHE.rs}`);
+	await expect(partyRow(page, 'CDU')).toBeVisible();
+	await expect(note).toHaveCount(0);
+	await resetKommOne();
+	await crawl(page.request, btw);
+	await openMap(page, btwMap);
+	await expect(partyRow(page, 'CDU')).toBeVisible();
+	await expect(note).toHaveCount(0);
+});
+
 test('a Wahlbezirk counted in another one is not missing', async ({ page }) => {
 	const btw = electionOf(BUNDESTAG, '2021-09-26');
 	const { ags, stations } = BOEBLINGEN;
@@ -510,6 +552,7 @@ test('a Wahlbezirk counted in another one is not missing', async ({ page }) => {
 	await openMap(page, `wahl=2&datum=2021-09-26&stimme=z&gebiet=${BOEBLINGEN.rs}`);
 	const others = { ...BOEBLINGEN, stations: stations.filter((s) => s !== stations[1]) };
 	await expect(partyRow(page, 'CDU')).toContainText(pct(totals(btw, [others], 1).share('CDU')));
+	await expect(page.getByText(/^Für .* Wahlbezirken/)).toHaveCount(0);
 
 	await resetKommOne();
 	await crawl(page.request, btw, { fullRun: true });

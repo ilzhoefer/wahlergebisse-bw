@@ -3,6 +3,7 @@ import type { db as DbType } from '#lib/server/db/index.ts';
 import { KREISFREIE_STADT_RS } from '#lib/map/rs.ts';
 import { mixColors } from '#lib/map/colors.ts';
 import { getBallotRows, getIncomparable, type Ballots } from '#lib/server/map/ballots.ts';
+import { getMissingStations } from '#lib/server/map/missingStations.ts';
 import { postalElsewhereRs } from '#lib/server/scraper/kreisOpenData.ts';
 import {
 	elections,
@@ -619,6 +620,10 @@ export interface RegionBreakdown {
 	seatTotal: number | null;
 	/** Gemeinde grain only: its postal votes are counted centrally elsewhere and missing here. */
 	postalElsewhere?: boolean;
+	/** Its Wahlbezirke, and those of them without a result: if there are any, the figures are incomplete.
+	 * Not at Wahlbezirk grain. */
+	stations?: number;
+	stationsMissing?: number;
 	rows: RegionBreakdownRow[];
 }
 
@@ -647,7 +652,11 @@ export async function getRegionBreakdowns(
 	db: Db,
 	params: RegionBreakdownParams
 ): Promise<RegionBreakdown[]> {
-	const breakdowns = await getRegionBreakdownsBase(db, params);
+	const [base, stations] = await Promise.all([
+		getRegionBreakdownsBase(db, params),
+		getMissingStations(db, params)
+	]);
+	const breakdowns = base.map((b) => ({ ...b, ...stations.get(b.key) }));
 	// Erststimmen of a Bundestags-/Landtagswahl: name the party's candidate wherever only one ran.
 	if ((params.electionType !== 2 && params.electionType !== 3) || params.voteType !== '0')
 		return breakdowns;

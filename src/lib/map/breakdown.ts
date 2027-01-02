@@ -12,11 +12,14 @@ import * as m from '#lib/paraglide/messages.js';
 export function sumBreakdowns(list: RegionBreakdown[]): RegionBreakdown {
 	let eligibleSum = 0;
 	let votersWeighted = 0;
+	let [stations, stationsMissing] = [0, 0];
 	const partyTotals = new Map<
 		string,
 		{ color: string | null; voteCount: number; families?: number[] }
 	>();
 	for (const b of list) {
+		stations += b.stations ?? 0;
+		stationsMissing += b.stationsMissing ?? 0;
 		if (b.eligible != null) {
 			eligibleSum += b.eligible;
 			if (b.turnout != null) votersWeighted += (b.turnout / 100) * b.eligible;
@@ -47,8 +50,20 @@ export function sumBreakdowns(list: RegionBreakdown[]): RegionBreakdown {
 		turnout: eligibleSum > 0 ? (votersWeighted / eligibleSum) * 100 : null,
 		eligible: eligibleSum || null,
 		seatTotal: null, // no election in this app allocates seats state-wide
+		stations,
+		stationsMissing,
 		rows
 	};
+}
+
+/** "Some Wahlbezirke here have no result", null if all have one. */
+export function missingStationsNote(b: RegionBreakdown | null | undefined): string | null {
+	return b?.stationsMissing
+		? m.map_panel_missing_stations_note({
+				missing: fmtNum(b.stationsMissing),
+				total: fmtNum(b.stations)
+			})
+		: null;
 }
 
 /** Voters (turnout × eligible) — the absolute counterpart of a turnout share. */

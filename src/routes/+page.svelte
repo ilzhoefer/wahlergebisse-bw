@@ -20,6 +20,7 @@
 		sumRows,
 		partyRow,
 		counterparts,
+		missingStationsNote,
 		isSameParty,
 		votersOf,
 		votesCastOf,
@@ -1597,6 +1598,8 @@
 						eligible: true,
 						seatTotal: true,
 						postalElsewhere: true,
+						stations: true,
+						stationsMissing: true,
 						rows: {
 							partyName: true,
 							families: true,
@@ -2655,6 +2658,7 @@
 				notes={[
 					noPostNote,
 					missingNote,
+					missingStationsNote(panelBreakdown),
 					jointListNote,
 					urnOnlyNote,
 					postalEstimatedNote,
