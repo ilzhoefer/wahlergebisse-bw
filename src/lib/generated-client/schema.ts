@@ -2132,6 +2132,30 @@ export const schema = {
 						args: []
 					},
 					{
+						name: 'stations',
+						type: {
+							kind: 'NON_NULL',
+							ofType: {
+								name: 'Int',
+								kind: 'SCALAR',
+								ofType: null
+							}
+						},
+						args: []
+					},
+					{
+						name: 'stationsMissing',
+						type: {
+							kind: 'NON_NULL',
+							ofType: {
+								name: 'Int',
+								kind: 'SCALAR',
+								ofType: null
+							}
+						},
+						args: []
+					},
+					{
 						name: 'rows',
 						type: {
 							kind: 'NON_NULL',

@@ -306,6 +306,8 @@ export type RegionBreakdown = {
 	eligible: Float | null;
 	seatTotal: Int | null;
 	postalElsewhere: Boolean;
+	stations: Int;
+	stationsMissing: Int;
 	rows: () => RegionBreakdownRow[];
 };
 

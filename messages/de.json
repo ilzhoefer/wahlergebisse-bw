@@ -96,6 +96,7 @@
 	"map_panel_footnote_leaf": "Tiefste Ebene erreicht.",
 	"map_panel_footnote_drill": "Region auf der Karte anklicken, um eine Ebene tiefer zu gehen.",
 	"map_panel_missing_note": "Für {missing} von {total} Gemeinden in diesem Gebiet liegen keine Ergebnisse vor, die Werte sind daher unvollständig.",
+	"map_panel_missing_stations_note": "Für {missing} von {total} Wahlbezirken in diesem Gebiet liegen keine Ergebnisse vor, die Werte sind daher unvollständig.",
 	"map_mandate_direct": "Direktmandat",
 	"map_mandate_winner_no_seat": "Wahlkreissieg ohne Mandat",
 	"map_mandate_no_seat_note": "Keine Zweitstimmendeckung: Die {party} hat in Baden-Württemberg mehr Wahlkreise gewonnen, als ihr nach Zweitstimmen Sitze zustehen. Dieser Wahlkreis ist daher nicht mit einer direkt gewählten Person im Bundestag vertreten.",

@@ -8,7 +8,7 @@
 	import WahlbezirkSection from '#lib/components/WahlbezirkSection.svelte';
 	import GemeindeTrend from '#lib/components/GemeindeTrend.svelte';
 	import SeatChart from '#lib/components/map/SeatChart.svelte';
-	import { fmtNum, fmtPct } from '#lib/map/breakdown.ts';
+	import { fmtNum, fmtPct, missingStationsNote } from '#lib/map/breakdown.ts';
 	import { KREISFREIE_STADT_RS } from '#lib/map/rs.ts';
 	import { writeShareParams } from '#lib/map/shareUrl.ts';
 	import type { ElectionHistory } from '#lib/server/gemeinde.ts';
@@ -152,6 +152,10 @@
 						</span>
 					{/if}
 				</h3>
+				{const missing = $derived(missingStationsNote(e.latest.breakdown))}
+				{#if missing}
+					<p class="note warn">{missing}</p>
+				{/if}
 				{#if e.latest.breakdown?.postalElsewhere}
 					<p class="note warn">{m.map_panel_postal_elsewhere_note()}</p>
 				{/if}
