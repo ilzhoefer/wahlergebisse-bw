@@ -161,9 +161,14 @@ for (const { slug, button, more, query, shows } of [
 		if (slug) await expect(page).toHaveURL(new RegExp(`modus=${slug}`));
 		else await expect(page).not.toHaveURL(/modus=/);
 
-		const text = await legend.innerText();
-		await page.goto(page.url());
-		await expect.poll(() => legend.innerText()).toBe(text);
+		// Both can still be loading, so neither text is taken as the final one.
+		const copy = await page.context().newPage();
+		await copy.goto(page.url());
+		await expect(async () => {
+			expect(await copy.locator('.legend').innerText({ timeout: 500 })).toBe(
+				await legend.innerText()
+			);
+		}).toPass({ timeout: 10_000 });
 	});
 }
 
