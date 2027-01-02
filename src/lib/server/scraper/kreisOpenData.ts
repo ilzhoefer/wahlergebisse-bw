@@ -22,7 +22,7 @@ export const POSTAL_ELSEWHERE_MARKER = 'Briefwahl zentral ausgezählt';
  * elsewhere (Gemeinden that count their own typically have 30–50 %). */
 const POSTAL_SHARE_THRESHOLD = 0.05;
 
-interface OpenDataIndex {
+export interface OpenDataIndex {
 	csvs: { wahl: string; ebene: string; url: string }[];
 }
 

@@ -22,6 +22,7 @@ import {
 } from './client';
 import { OPEN_DATA_PS_ID } from './openDataStation';
 import { ownElections } from './ownElections';
+import { fetchStationCsv, readStationCsv, type StationVotes } from './stationOpenData';
 import { deleteElection } from './resetElectionData';
 import { inTransaction } from './transaction';
 
@@ -53,7 +54,9 @@ interface ErgebnisGrafikBalken {
 interface ErgebnisResponse {
 	Komponente: {
 		info?: { tabelle?: { zeilen?: ErgebnisInfoRow[] } };
-		tabelle: { zeilen: ErgebnisRow[] };
+		tabelle?: { zeilen?: ErgebnisRow[] };
+		/** Instead of a result: too few people voted here, their ballots are counted in another station. */
+		hinweis_auszaehlung?: string;
 		grafik?: { balken?: ErgebnisGrafikBalken[]; sonstigeBalken?: ErgebnisGrafikBalken[] };
 	};
 }
@@ -79,6 +82,12 @@ interface ResultMetadata {
 	validBallots: number | null;
 	votesCast: number | null;
 	turnout: number | null;
+}
+
+interface StationResult {
+	results: ResultRow[];
+	resultsParty: PartyRow[];
+	metadata: ResultMetadata;
 }
 
 /**
@@ -122,9 +131,7 @@ export async function getResultsSinglePs(
 		votetypeId: number;
 		rs: number;
 	}
-): Promise<
-	{ error: string } | { results: ResultRow[]; resultsParty: PartyRow[]; metadata: ResultMetadata }
-> {
+): Promise<'unavailable' | StationResult> {
 	const dateStr = formatDateForUrl(params.date);
 	const agsStr = padAgs(params.ags);
 
@@ -136,8 +143,12 @@ export async function getResultsSinglePs(
 
 	const resultsRows = content?.Komponente?.tabelle?.zeilen;
 	const infoRows = content?.Komponente?.info?.tabelle?.zeilen;
+	if (!resultsRows && content?.Komponente?.hinweis_auszaehlung) {
+		const none = { votesEligible: 0, voters: 0, invalidBallots: 0, validBallots: 0, votesCast: 0 };
+		return { results: [], resultsParty: [], metadata: { ...none, turnout: null } };
+	}
 	if (!Array.isArray(resultsRows) || !Array.isArray(infoRows)) {
-		return { error: `Ergebnisse für Wahlbezirk ${params.psId} nicht verfügbar, überspringe` };
+		return 'unavailable';
 	}
 
 	const indexEligible = getIndex(infoRows, ['Wahlberechtigte']);
@@ -230,6 +241,9 @@ export async function getResultsSinglePs(
  * whatever the two are called. Without any figures a station isn't stored at all, unless its status
  * says that is its result. A figure komm.one corrects without touching the status, and interim figures
  * stored before the status was kept, need a full run.
+ *
+ * Some result files have no result in them although the station is counted (100 of Mannheim's 234,
+ * Bundestagswahl 2025). Those come from the Gemeinde's open data, see `fillFromOpenData`.
  *
  * `parallel` cities are processed concurrently (see `runWithConcurrency`); see `updateElectionDates`
  * for why progress ticks use a shared "started so far" counter rather than the cityList array position.
@@ -373,6 +387,69 @@ async function getResultsElection(
 	const perStation = electionTypeId === 2 && city.rs === STUTTGART_RS;
 	let openDataDropped = false;
 	let waiting = 0;
+	const unavailable: { ps: (typeof stations)[number]; votetypeId: number }[] = [];
+
+	const store = async (
+		ps: (typeof stations)[number],
+		votetypeId: number,
+		result: StationResult
+	): Promise<void> => {
+		const { results, resultsParty, metadata } = result;
+		const reported = hasFigures(metadata) || ps.status === REPORTED;
+		if (!reported) waiting++;
+
+		await inTransaction(db, async (tx) => {
+			const scope = { rs: city.rs, electionId, psId: ps.psId, votetypeId };
+			if (reported && !openDataDropped) {
+				if (await dropOpenDataResult(tx, city.rs, electionId, electionTypeId, date))
+					partyKeys.clear();
+				openDataDropped = true;
+			}
+			for (const table of [electionResult, electionResultPs])
+				await tx
+					.delete(table)
+					.where(
+						and(
+							eq(table.rs, scope.rs),
+							eq(table.electionId, electionId),
+							eq(table.psId, scope.psId),
+							eq(table.votetypeId, votetypeId)
+						)
+					);
+			if (!reported) return;
+			// In one statement: the ids keep the order of the ballot, which updateCandidates relies on.
+			if (results.length > 0)
+				await tx
+					.insert(electionResult)
+					.values(
+						results.map((r) => ({
+							...scope,
+							partyId: r.partyId,
+							voteCount: numToStr(r.voteCount),
+							votePercent: numToStr(r.votePercent),
+							candidateName: r.candidateName
+						}))
+					)
+					.onConflictDoNothing();
+			await tx.insert(electionResultPs).values({
+				...scope,
+				votesEligible: numToStr(metadata.votesEligible),
+				voters: numToStr(metadata.voters),
+				invalidBallots: numToStr(metadata.invalidBallots),
+				validBallots: numToStr(metadata.validBallots),
+				votesCast: numToStr(metadata.votesCast),
+				turnout: numToStr(metadata.turnout),
+				status: ps.status
+			});
+			const newParties = resultsParty.filter((p) => !partyKeys.has(key(p.partyId, votetypeId)));
+			if (newParties.length > 0)
+				await tx
+					.insert(electionParty)
+					.values(newParties.map((p) => ({ ...scope, psId: perStation ? ps.psId : null, ...p })))
+					.onConflictDoNothing();
+			for (const p of newParties) partyKeys.add(key(p.partyId, votetypeId));
+		});
+	};
 
 	const tickEvery = progressEvery(open.length);
 	for (const [j, { ps, votetypeIds }] of open.entries()) {
@@ -404,69 +481,117 @@ async function getResultsElection(
 				votetypeId,
 				rs: city.rs
 			});
-			if ('error' in result) {
-				log(result.error, undefined, 'warn');
-				continue;
-			}
-			const { results, resultsParty, metadata } = result;
-			const reported = hasFigures(metadata) || ps.status === REPORTED;
-			if (!reported) waiting++;
-
-			await inTransaction(db, async (tx) => {
-				const scope = { rs: city.rs, electionId, psId: ps.psId, votetypeId };
-				if (reported && !openDataDropped) {
-					if (await dropOpenDataResult(tx, city.rs, electionId, electionTypeId, date))
-						partyKeys.clear();
-					openDataDropped = true;
-				}
-				for (const table of [electionResult, electionResultPs])
-					await tx
-						.delete(table)
-						.where(
-							and(
-								eq(table.rs, scope.rs),
-								eq(table.electionId, electionId),
-								eq(table.psId, scope.psId),
-								eq(table.votetypeId, votetypeId)
-							)
-						);
-				if (!reported) return;
-				// In one statement: the ids keep the order of the ballot, which updateCandidates relies on.
-				if (results.length > 0)
-					await tx
-						.insert(electionResult)
-						.values(
-							results.map((r) => ({
-								...scope,
-								partyId: r.partyId,
-								voteCount: numToStr(r.voteCount),
-								votePercent: numToStr(r.votePercent),
-								candidateName: r.candidateName
-							}))
-						)
-						.onConflictDoNothing();
-				await tx.insert(electionResultPs).values({
-					...scope,
-					votesEligible: numToStr(metadata.votesEligible),
-					voters: numToStr(metadata.voters),
-					invalidBallots: numToStr(metadata.invalidBallots),
-					validBallots: numToStr(metadata.validBallots),
-					votesCast: numToStr(metadata.votesCast),
-					turnout: numToStr(metadata.turnout),
-					status: ps.status
-				});
-				const newParties = resultsParty.filter((p) => !partyKeys.has(key(p.partyId, votetypeId)));
-				if (newParties.length > 0)
-					await tx
-						.insert(electionParty)
-						.values(newParties.map((p) => ({ ...scope, psId: perStation ? ps.psId : null, ...p })))
-						.onConflictDoNothing();
-				for (const p of newParties) partyKeys.add(key(p.partyId, votetypeId));
-			});
+			if (result === 'unavailable') unavailable.push({ ps, votetypeId });
+			else await store(ps, votetypeId, result);
 		}
+	}
+	if (unavailable.length > 0) {
+		const filled = await fillFromOpenData(
+			db,
+			{ rs: city.rs, ags: city.ags, electionId, date },
+			unavailable,
+			store
+		);
+		if (filled > 0) log(`${cityLabel}: ${filled} Ergebnisse aus den offenen Daten übernommen`);
+		if (filled < unavailable.length)
+			log(
+				`${cityLabel}: ${unavailable.length - filled} Ergebnisse nicht verfügbar, überspringe`,
+				undefined,
+				'warn'
+			);
 	}
 	if (waiting > 0) log(`${cityLabel}: ${waiting} Ergebnisse noch nicht gemeldet`);
 	return open.length;
+}
+
+/** Stores what the Gemeinde's open data has for stations without a result of their own; returns for how
+ * many of them. Checked against the stations that do have one, see `readStationCsv`. */
+async function fillFromOpenData(
+	db: Db,
+	election: { rs: number; ags: number; electionId: number; date: string },
+	missing: { ps: typeof pollingStations.$inferSelect; votetypeId: number }[],
+	store: (
+		ps: typeof pollingStations.$inferSelect,
+		votetypeId: number,
+		result: StationResult
+	) => Promise<void>
+): Promise<number> {
+	const { rs, ags, electionId, date } = election;
+	const [{ name }] = await db
+		.select({ name: elections.electionName })
+		.from(elections)
+		.where(and(eq(elections.rs, rs), eq(elections.electionId, electionId)));
+	const csv = await fetchStationCsv(ags, date, name ?? '');
+	if (!csv) return 0;
+
+	let filled = 0;
+	for (const votetypeId of new Set(missing.map((x) => x.votetypeId))) {
+		const ofVote = <
+			T extends typeof electionParty | typeof electionResult | typeof electionResultPs
+		>(
+			t: T
+		) => and(eq(t.rs, rs), eq(t.electionId, electionId), eq(t.votetypeId, votetypeId));
+		const parties = await db.select().from(electionParty).where(ofVote(electionParty));
+		const partyNames = new Map(parties.map((p) => [p.partyId, p.name]));
+		const rows = await db
+			.select()
+			.from(electionResult)
+			.where(ofVote(electionResult))
+			.orderBy(electionResult.partyId);
+		// Votes for single candidates of a list: the CSV has only the lists.
+		if (rows.some((r) => r.candidateName !== partyNames.get(r.partyId))) continue;
+
+		const wanted = new Map(
+			missing.filter((x) => x.votetypeId === votetypeId).map(({ ps }) => [ps.name ?? '', ps])
+		);
+		const known = (
+			await db
+				.select({ ps: pollingStations, figures: electionResultPs })
+				.from(electionResultPs)
+				.innerJoin(
+					pollingStations,
+					and(
+						eq(pollingStations.rs, electionResultPs.rs),
+						eq(pollingStations.electionId, electionResultPs.electionId),
+						eq(pollingStations.psId, electionResultPs.psId)
+					)
+				)
+				.where(ofVote(electionResultPs))
+		)
+			.filter(({ ps, figures }) => hasFigures(figures) && !wanted.has(ps.name ?? ''))
+			.map(({ ps, figures }): StationVotes => ({
+				name: ps.name ?? '',
+				voters: Number(figures.voters),
+				validBallots: Number(figures.validBallots),
+				votes: new Map(
+					rows.filter((r) => r.psId === ps.psId).map((r) => [r.partyId, Number(r.voteCount)])
+				)
+			}));
+		const found = readStationCsv(csv, votetypeId, [...partyNames.keys()], known, [
+			...wanted.keys()
+		]);
+		for (const r of found ?? []) {
+			await store(wanted.get(r.name)!, votetypeId, {
+				results: [...r.votes].map(([partyId, votes]) => ({
+					partyId,
+					voteCount: votes,
+					votePercent: r.validBallots ? (votes / r.validBallots) * 100 : null,
+					candidateName: partyNames.get(partyId) ?? ''
+				})),
+				resultsParty: [],
+				metadata: {
+					votesEligible: r.votesEligible,
+					voters: r.voters,
+					invalidBallots: r.invalidBallots,
+					validBallots: r.validBallots,
+					votesCast: r.validBallots,
+					turnout: r.votesEligible ? (r.voters / r.votesEligible) * 100 : null
+				}
+			});
+			filled++;
+		}
+	}
+	return filled;
 }
 
 const hasFigures = (r: {
