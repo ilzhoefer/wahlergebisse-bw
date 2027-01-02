@@ -130,9 +130,14 @@ for (const { slug, button, more, query, shows } of [
 		if (slug) await expect(page).toHaveURL(new RegExp(`modus=${slug}`));
 		else await expect(page).not.toHaveURL(/modus=/);
 
-		const text = await legend.innerText();
-		await page.goto(page.url());
-		await expect.poll(() => legend.innerText()).toBe(text);
+		// Both can still be loading, so neither text is taken as the final one.
+		const copy = await page.context().newPage();
+		await copy.goto(page.url());
+		await expect(async () => {
+			expect(await copy.locator('.legend').innerText({ timeout: 500 })).toBe(
+				await legend.innerText()
+			);
+		}).toPass({ timeout: 10_000 });
 	});
 }
 
@@ -143,8 +148,12 @@ test('Veränderung compares with the chosen election', async ({ page }) => {
 		totals(btw25, [BOEBLINGEN], 1).share('AfD') - totals(btw21, [BOEBLINGEN], 1).share('AfD');
 	expect(change).toBeGreaterThan(5);
 	// Shares are rounded after subtracting, or before: both are within 0.1.
-	const shown = await partyRow(page, 'AfD').locator('.pct').innerText();
-	expect(Number(/[\d,]+/.exec(shown)![0].replace(',', '.'))).toBeCloseTo(change, 0);
+	const shown = partyRow(page, 'AfD').locator('.pct');
+	await expect(shown).toContainText(/\d.* Pkt/);
+	expect(Number(/-?[\d,]+/.exec(await shown.innerText())![0].replace(',', '.'))).toBeCloseTo(
+		change,
+		0
+	);
 });
 
 test.describe('Briefwahl', () => {
