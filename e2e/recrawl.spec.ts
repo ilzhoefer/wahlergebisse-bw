@@ -349,7 +349,8 @@ test('all days of a Bürgermeisterwahl are crawled in one go, also after one fai
 	await page.getByLabel('Wahlart').selectOption({ label: 'Gemeinderatswahl' });
 	await expect(page.getByRole('button', { name: /^Alle \d+ Termine/ })).toHaveCount(0);
 	await page.getByLabel('Wahlart').selectOption({ label: 'Bürgermeisterwahl' });
-	await page.getByRole('button', { name: 'Alle 2 Termine abrufen' }).click();
+	await page.getByRole('button', { name: /Termine aktualisieren/ }).click();
+	await page.getByRole('button', { name: 'Alle 2 Termine abrufen' }).click({ timeout: 30_000 });
 	await expect(page.getByText('Fehlgeschlagen: 15.10.2023')).toBeVisible({ timeout: 30_000 });
 	await expect(page.getByText(/abgeschlossen in/)).toBeVisible({ timeout: 30_000 });
 	await expect(page.getByText('2/2', { exact: true })).toBeVisible();
