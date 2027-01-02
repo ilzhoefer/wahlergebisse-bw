@@ -19,8 +19,9 @@ import { getRegionBreakdowns, type RegionBreakdown } from '#lib/server/map/queri
 import { memo } from '#lib/server/queryCache.ts';
 import { getWahlbezirke, summarize, type WahlbezirkSummary } from '#lib/server/wahlbezirke.ts';
 import { votesCastOf } from '#lib/map/breakdown.ts';
-import { isLocalVote } from '#lib/electionTypeId.ts';
+import { isLocalVote, ORTSCHAFTSRATSWAHL } from '#lib/electionTypeId.ts';
 import { getGemeindeLocalVotes, type LocalVote } from '#lib/server/localVotes.ts';
+import { getOrtschaften, type Ortschaft } from '#lib/server/ortschaften.ts';
 import { rsPrefix } from '#lib/map/rs.ts';
 import { shortCityName } from '#lib/server/map/shareMeta.ts';
 import { WAEHLERVEREINIGUNGEN_FAMILY } from '#lib/server/scraper/partyFamily.ts';
@@ -52,6 +53,8 @@ export interface ElectionHistory {
 		/** Null where postal votes aren't counted separately. `share`: of all votes, in %. */
 		post: { share: number; parties: PostParty[] } | null;
 	};
+	/** Ortschaftsratswahl: the councils that `latest` adds up. */
+	ortschaften: Ortschaft[];
 }
 
 export interface OverallTrend {
@@ -219,7 +222,9 @@ async function load(db: Db, rs: number): Promise<GemeindePage | null> {
 				breakdown: breakdown ?? null,
 				wahlbezirke: wahlbezirke ? summarize(wahlbezirke) : null,
 				post: comparePost(breakdown, brief, urne)
-			}
+			},
+			ortschaften:
+				typeId === ORTSCHAFTSRATSWAHL ? await getOrtschaften(db, rs, date, city.name ?? '') : []
 		});
 	}
 

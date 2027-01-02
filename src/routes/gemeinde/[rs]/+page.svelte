@@ -7,6 +7,7 @@
 	import PostSection from '#lib/components/PostSection.svelte';
 	import WahlbezirkSection from '#lib/components/WahlbezirkSection.svelte';
 	import LocalVoteCard from '#lib/components/LocalVoteCard.svelte';
+	import OrtschaftSection from '#lib/components/OrtschaftSection.svelte';
 	import GemeindeTrend from '#lib/components/GemeindeTrend.svelte';
 	import SeatChart from '#lib/components/map/SeatChart.svelte';
 	import { fmtNum, fmtPct, missingStationsNote } from '#lib/map/breakdown.ts';
@@ -208,6 +209,9 @@
 						</span>
 					</div>
 				{/if}
+				{#if e.ortschaften.length > 1 && b.rows.length > 0}
+					<p class="note">{m.gemeinde_ortschaften_sum({ n: e.ortschaften.length })}</p>
+				{/if}
 				<ul class="bars">
 					{#each b.rows as r (r.partyName)}
 						<li>
@@ -241,6 +245,11 @@
 					</button>
 				{/if}
 
+				{#if e.ortschaften.length > 0}
+					{#key `${g.rs}|${e.latest.date}`}
+						<OrtschaftSection ortschaften={e.ortschaften} {absolute} />
+					{/key}
+				{/if}
 				{#if e.latest.post}
 					<PostSection {...e.latest.post} />
 				{/if}

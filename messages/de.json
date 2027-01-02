@@ -621,5 +621,8 @@
 	"admin_pages_not_found": "Unter dieser Adresse gibt es keine Ergebnisseite.",
 	"admin_pages_bad_url": "Das ist keine Adresse einer Bürgermeisterwahl oder eines Bürgerentscheids auf wahlergebnisse.komm.one.",
 	"admin_pages_unreachable": "Die Seite konnte nicht gelesen werden.",
-	"datenformat_col_local_turnout": "Wahlbeteiligung in Prozent. Bei Bürgerentscheiden seit 2026 nennt die Quelle nur sie, nicht die Zahl der Wahlberechtigten."
+	"datenformat_col_local_turnout": "Wahlbeteiligung in Prozent. Bei Bürgerentscheiden seit 2026 nennt die Quelle nur sie, nicht die Zahl der Wahlberechtigten.",
+	"gemeinde_ortschaften_sum": "Summe der {n} Ortschaften. Die Ergebnisse der einzelnen Ortschaften stehen darunter.",
+	"gemeinde_ortschaften": "Die einzelnen Ortschaften",
+	"gemeinde_ortschaft_no_list": "Gewählt, ohne Angabe der Liste"
 }

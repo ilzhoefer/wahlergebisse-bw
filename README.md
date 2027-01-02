@@ -27,7 +27,8 @@ What works today:
     themselves.
 - **Gemeinde pages** (`/gemeinde/[rs]`): every election in one municipality: latest result with
   seats, each party's share in person and by post, every Wahlbezirk in a sortable table with each party's strongest and weakest, a trend chart
-  per party family, turnout over time, the current Gemeinderat and its Listenspringer. Listed in `/sitemap.xml`.
+  per party family, turnout over time, the current Gemeinderat and its Listenspringer, and for an
+  Ortschaftsratswahl the result and council of each Ortschaft. Listed in `/sitemap.xml`.
 - **Candidate pages** (`/kandidat/[name]`): every Gemeinderat/Kreistag candidacy under a name, with
   list position, votes, rank within the list and whether elected.
 - **Votes on a day of their own** (`/vor-ort`): the latest Bürgermeisterwahl or Bürgerentscheid of every

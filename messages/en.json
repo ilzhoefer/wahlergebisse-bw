@@ -621,5 +621,8 @@
 	"admin_pages_not_found": "There is no result page at this address.",
 	"admin_pages_bad_url": "This is not the address of a mayoral election or referendum on wahlergebnisse.komm.one.",
 	"admin_pages_unreachable": "The page could not be read.",
-	"datenformat_col_local_turnout": "Turnout in percent. For referendums since 2026 the source gives only this, not the number of those eligible."
+	"datenformat_col_local_turnout": "Turnout in percent. For referendums since 2026 the source gives only this, not the number of those eligible.",
+	"gemeinde_ortschaften_sum": "Total of the {n} localities (Ortschaften). Each one's own result is below.",
+	"gemeinde_ortschaften": "The individual localities",
+	"gemeinde_ortschaft_no_list": "Elected, list not given"
 }

@@ -960,7 +960,7 @@ async function getRegionBreakdownsBase(
 const SONSTIGE_FAMILY = 91;
 const CATCH_ALL_FAMILIES = [90, SONSTIGE_FAMILY];
 /** Distinct muted tones for individual local lists, so they stay apart in the seat chart. */
-const LOCAL_LIST_COLORS = ['#8c7355', '#c2a67a', '#5f5140', '#d8c9ae', '#a8906e', '#77664f'];
+export const LOCAL_LIST_COLORS = ['#8c7355', '#c2a67a', '#5f5140', '#d8c9ae', '#a8906e', '#77664f'];
 
 /** SQL: the rs of the Gemeinde, or of the Kreis, that a row of table `alias` belongs to. */
 const areaRs = (grain: 'gemeinde' | 'kreis', alias: string) =>
