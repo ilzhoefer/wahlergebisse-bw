@@ -5,6 +5,7 @@
 	import { resolve } from '$app/paths';
 	import * as m from '#lib/paraglide/messages.js';
 	import { formatDate } from '#lib/formatDate.ts';
+	import { LOCAL_VOTE_TYPES } from '#lib/electionTypeId.ts';
 	import { getLocale, setLocale, locales } from '#lib/paraglide/runtime.js';
 	import '#lib/components/map/theme.css';
 	import ProgressBar from '#lib/components/ProgressBar.svelte';
@@ -48,6 +49,7 @@
 		finishedAt: string | null;
 		progress: ProgressState;
 		cityStatus: Record<number, CityStatus>;
+		batch: { index: number; total: number; failed: string[] } | null;
 	}
 
 	interface DateDiscoveryState {
@@ -217,6 +219,8 @@
 				return m.admin_crawl_error_already_running();
 			case 'missing_fields':
 				return m.admin_crawl_error_missing_fields();
+			case 'no_dates':
+				return m.admin_crawl_date_placeholder();
 			default:
 				return context === 'crawl'
 					? m.admin_crawl_error_generic()
@@ -224,7 +228,7 @@
 		}
 	}
 
-	async function startCrawl() {
+	async function startCrawl(allDates = false) {
 		confirming = false;
 		startError = null;
 		starting = true;
@@ -232,7 +236,11 @@
 			const res = await fetch('/admin/crawl', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ date, electionTypeId, parallel, fullRun })
+				body: JSON.stringify(
+					allDates
+						? { allDates, electionTypeId, parallel }
+						: { date, electionTypeId, parallel, fullRun }
+				)
 			});
 			const body = await res.json();
 			if (!body.started) startError = errorMessage(body.reason ?? '', 'crawl');
@@ -271,6 +279,7 @@
 				error: liveState.error,
 				progress: liveState.progress,
 				cityStatus: liveState.cityStatus,
+				batch: liveState.batch,
 				hasProgress: true
 			};
 		}
@@ -286,6 +295,7 @@
 				error: data.lastRun.error,
 				progress: { stations: {} } as ProgressState,
 				cityStatus: data.lastRun.cityStatus ?? {},
+				batch: null,
 				hasProgress: false
 			};
 		}
@@ -382,6 +392,11 @@
 		if (fullRun) confirming = true;
 		else void startCrawl();
 	}
+
+	/** How many days "all dates" covers; 0 where it isn't offered. */
+	const allDatesCount = $derived(
+		LOCAL_VOTE_TYPES.includes(electionTypeId) ? (data.typesToDates[electionTypeId]?.length ?? 0) : 0
+	);
 
 	const runLabel = $derived(
 		display
@@ -619,7 +634,7 @@
 							})}
 						</span>
 						<div class="confirm-actions">
-							<button type="button" class="danger" onclick={startCrawl}>
+							<button type="button" class="danger" onclick={() => startCrawl()}>
 								{m.admin_confirm_yes()}
 							</button>
 							<button type="button" class="secondary" onclick={() => (confirming = false)}>
@@ -641,9 +656,34 @@
 				>
 					{primaryLabel}
 				</button>
+				{#if allDatesCount > 1}
+					<button
+						type="button"
+						class="secondary"
+						onclick={() => startCrawl(true)}
+						disabled={starting || running || confirming || fullRun || isDateRefreshRunning}
+					>
+						{m.admin_button_all_dates({ n: String(allDatesCount) })}
+					</button>
+					<span class="hint">{m.admin_all_dates_hint()}</span>
+				{/if}
 
 				{#if startError}
 					<p class="err">{startError}</p>
+				{/if}
+
+				{#if display?.batch}
+					<ProgressBar
+						kicker={m.admin_batch_kicker()}
+						label={runLabel}
+						current={display.batch.index}
+						total={display.batch.total}
+					/>
+					{#if display.batch.failed.length > 0}
+						<p class="err">
+							{m.admin_batch_failed({ dates: display.batch.failed.map(formatDate).join(', ') })}
+						</p>
+					{/if}
 				{/if}
 
 				<div class="progress">

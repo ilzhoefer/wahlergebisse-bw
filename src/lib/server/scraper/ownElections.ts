@@ -13,7 +13,7 @@ export interface OwnElection {
 	name: string;
 }
 
-/** Ortschaftsratswahl, and "Andere", which are Ortschafts- and Bezirksräte under other names. */
+/** Ortschaftsratswahl, and "Andere": whatever that is, one doesn't stand in for another. */
 const ONE_PER_ORTSCHAFT = [8, 10];
 const isTest = (name: string) => /test/i.test(name);
 const isRunoff = (name: string) => /stichwahl|neuwahl/i.test(name);

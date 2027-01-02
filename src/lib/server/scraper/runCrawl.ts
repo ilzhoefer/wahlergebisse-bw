@@ -1,8 +1,9 @@
+import { and, eq } from 'drizzle-orm';
 import { getElectedKreistagMembers } from './kreistagMembers';
 import { updateCandidates, updateErststimmeCandidates, mandatePeople } from './candidates';
 import { getWahlkreisMandates } from '#lib/server/map/mandates.ts';
 import type { db as DbType } from '#lib/server/db/index.ts';
-import { cities } from '#lib/server/db/schema.ts';
+import { cities, elections } from '#lib/server/db/schema.ts';
 import { DEFAULT_PARALLEL, type Logger } from './client';
 import { updateElectionDates, setElectionType } from './elections';
 import { getPollingStationsElection } from './pollingStations';
@@ -59,8 +60,8 @@ const WAHLBEZIRK_POSTAL: Record<string, PostalCatchments> = {
 	'2026-03-08': postal20260308
 };
 
-// Who was elected is only published for these: Gemeinderat, Ortschaftsrat and "Andere" (a few
-// Ortschaftsräte under other names). Kreistag has a step of its own, the other Wahlarten no seats.
+// Who was elected is only published for these: Gemeinderat, Ortschaftsrat and "Andere" (in
+// case it is a council). Kreistag has a step of its own, the other Wahlarten no seats.
 const SEAT_TABLE_TYPES = [6, 8, 10];
 
 export interface CrawlParams {
@@ -71,6 +72,8 @@ export interface CrawlParams {
 	/** When true, deletes this election's previously fetched data first (see `resetElectionData`)
 	 * instead of the default incremental "skip what's already there" behavior. */
 	fullRun?: boolean;
+	/** Visit only the Gemeinden known to have this election, instead of asking every one whether it has. */
+	knownOnly?: boolean;
 }
 
 /**
@@ -148,8 +151,23 @@ export async function runCrawl(db: Db, params: CrawlParams, log: Logger) {
 
 	// A city without an `ags` can't be looked up against the komm.one API at all — skip it defensively
 	// rather than crashing the whole crawl (every real, populated city has one).
+	const known = params.knownOnly
+		? new Set(
+				(
+					await db
+						.selectDistinct({ rs: elections.rs })
+						.from(elections)
+						.where(
+							and(
+								eq(elections.date, params.date),
+								eq(elections.electionType, params.electionTypeId)
+							)
+						)
+				).map((r) => r.rs)
+			)
+		: null;
 	const cityList = (await db.select().from(cities)).flatMap((c) =>
-		c.ags === null ? [] : [{ rs: c.rs, ags: c.ags, name: c.name }]
+		c.ags === null || (known && !known.has(c.rs)) ? [] : [{ rs: c.rs, ags: c.ags, name: c.name }]
 	);
 
 	const parallel = params.parallel ?? DEFAULT_PARALLEL;
