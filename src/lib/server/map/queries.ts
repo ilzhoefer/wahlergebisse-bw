@@ -981,7 +981,8 @@ async function getSplitLists(
 	ballots?: Ballots
 ): Promise<SplitList[]> {
 	const rsOf = (alias: string) => areaRs(grain, alias);
-	// So has every Ortschaft's election of an Ortschaftsratswahl (types 8 and 10, see ownElections).
+	// A list has another party_id in every Gemeinde of a Kreis, and in every Ortschaft's election of an
+	// Ortschaftsratswahl (types 8 and 10, see ownElections).
 	const byName = grain === 'kreis' || electionType === 8 || electionType === 10;
 	const listKey = byName ? sql`ep.name` : sql`er.party_id`;
 	const incomparable = ballots ? await getIncomparable(db, electionType, date) : [];
