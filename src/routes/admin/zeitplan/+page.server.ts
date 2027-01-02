@@ -4,6 +4,7 @@ import { db } from '#lib/server/db/index.ts';
 import { crawlRun, crawlSchedule, electionType } from '#lib/server/db/schema.ts';
 import { getSchedule, nextScheduledRun } from '#lib/server/scheduler.ts';
 import { fromBerlinLocal } from '#lib/berlinTime.ts';
+import { isIsoDate } from '#lib/isoDate.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 /** Guarded in hooks.server.ts; the actions' own `locals.isAdmin` checks are defence in depth. */
@@ -42,7 +43,7 @@ export const actions: Actions = {
 		const endsAt = fromBerlinLocal(String(form.get('endsAt') ?? ''));
 		if (
 			!Number.isInteger(type) ||
-			!/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+			!isIsoDate(date) ||
 			!Number.isInteger(interval) ||
 			interval < 5 ||
 			interval > 24 * 60 ||

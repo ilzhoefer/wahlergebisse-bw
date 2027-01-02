@@ -1,10 +1,8 @@
 import { error } from '@sveltejs/kit';
 import { downloadZip } from 'client-zip';
-import {
-	exportFiles,
-	withExportSlot,
-	type ExportKind
-} from '#lib/server/csv-export/exportFiles.ts';
+import { exportFiles, type ExportKind } from '#lib/server/csv-export/exportFiles.ts';
+import { withExportSlot } from '#lib/server/csv-export/exportSlot.ts';
+import { isIsoDate } from '#lib/isoDate.ts';
 import * as m from '#lib/paraglide/messages.js';
 import type { RequestHandler } from './$types';
 
@@ -15,7 +13,8 @@ export const POST: RequestHandler = async ({ request }) => {
 	const electionType = Number(form.get('electionType'));
 	const date = form.get('date')?.toString();
 	if (rsList.length === 0) error(400, 'Mindestens eine Gemeinde muss ausgewählt werden');
-	if (!Number.isFinite(electionType) || !date) error(400, 'Wahl muss ausgewählt werden');
+	if (!Number.isFinite(electionType) || !date || !isIsoDate(date))
+		error(400, 'Wahl muss ausgewählt werden');
 
 	const wantMeta = form.get('meta') === 'on';
 	const wantAggregate = form.get('aggregate') === 'on';
