@@ -108,7 +108,7 @@ Built by `scripts/prepare-geo-data.ts` and `scripts/prepare-wahlbezirke.ts` into
 - **OpenStreetMap**: Regierungsbezirk, Kreis and Gemeinde boundaries
   (`Baden_Wuerttemberg_small.geojson`) and Bundestagswahlkreise
   (`Bundestag.geojson`), exported via Overpass. © OpenStreetMap contributors, ODbL. The map's
-  base tiles are also from OpenStreetMap.
+  base tiles are OpenStreetMap data too, loaded from [OpenFreeMap](https://openfreemap.org).
 - **Statistisches Landesamt BW**, Wahlkreiskarten
   ([statistik-bw.de](https://www.statistik-bw.de/service/karten-und-atlanten/wahlkreiskarten/)):
   - The Landtagswahlkreise (`Landtag_BW.geojson`, identical to `LTWahlkreise2021-BW.geojson`).
@@ -224,7 +224,8 @@ deployment:
    `bun run db:seed` once.
 3. Log in at `/admin` and crawl each election you want to show. The crawl also runs the open-data
    and Statistisches Landesamt imports.
-4. Behind a reverse proxy, set adapter-node's `ORIGIN` (link previews, `sitemap.xml`) and
+4. Behind a reverse proxy, set adapter-node's `ORIGIN` to the public URL (link previews, `sitemap.xml`;
+   if it doesn't match the address in the browser, the login and the export form answer 403) and
    `ADDRESS_HEADER` (the admin login's per-IP lockout).
 
 Operating notes:
@@ -237,6 +238,7 @@ Operating notes:
   only way to log every session out at once (e.g. after a leaked password) is to change
   `SESSION_SECRET` and restart.
 - At most three CSV/ZIP exports stream at once; further requests get a 503 with `Retry-After`.
+  A download the client stops reading for two minutes is dropped.
 - Per-client rate limits (429 with `Retry-After`): `/graphql` 120 requests at once then 2/s,
   `/daten/export` 10 then 1/minute, `/api/kandidaten` 30 then 1/s. They need the real client IP:
   behind a reverse proxy set `ADDRESS_HEADER` (e.g. `X-Forwarded-For`, plus `XFF_DEPTH` for more

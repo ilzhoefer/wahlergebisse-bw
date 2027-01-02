@@ -4,12 +4,11 @@ import { and, desc, eq } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import { crawlRun } from '#lib/server/db/schema.ts';
 import { getElectionTypes, getGemeindenWithData } from '#lib/server/map/queries.ts';
-import {
-	exportFiles,
-	withExportSlot,
-	type ExportKind
-} from '#lib/server/csv-export/exportFiles.ts';
+import { exportFiles, type ExportKind } from '#lib/server/csv-export/exportFiles.ts';
+import { withExportSlot } from '#lib/server/csv-export/exportSlot.ts';
 import { hasStatistikBwSource } from '#lib/server/scraper/statistikBw.ts';
+import { isElectionTypeId } from '#lib/electionTypeId.ts';
+import { isIsoDate } from '#lib/isoDate.ts';
 import { formatDate } from '#lib/formatDate.ts';
 import { formatBerlin } from '#lib/berlinTime.ts';
 import * as m from '#lib/paraglide/messages.js';
@@ -22,8 +21,8 @@ import type { RequestHandler } from './$types';
  */
 export const GET: RequestHandler = async ({ params, url }) => {
 	const { date } = params;
-	if (!/^\d+$/.test(params.electionType) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) error(404);
 	const electionType = Number(params.electionType);
+	if (!isElectionTypeId(electionType) || !isIsoDate(date)) error(404);
 
 	const [rsList, types, [lastRun]] = await Promise.all([
 		getGemeindenWithData(db, electionType, date),

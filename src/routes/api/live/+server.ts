@@ -4,6 +4,8 @@ import { db } from '#lib/server/db/index.ts';
 import { crawlRun } from '#lib/server/db/schema.ts';
 import { getCurrentState } from '#lib/server/crawl-runner/index.ts';
 import { getSchedule } from '#lib/server/scheduler.ts';
+import { isElectionTypeId } from '#lib/electionTypeId.ts';
+import { isIsoDate } from '#lib/isoDate.ts';
 import type { RequestHandler } from './$types';
 
 export interface LiveStatus {
@@ -19,7 +21,7 @@ export interface LiveStatus {
 export const GET: RequestHandler = async ({ url }) => {
 	const type = Number(url.searchParams.get('wahl'));
 	const date = url.searchParams.get('datum') ?? '';
-	if (!Number.isInteger(type) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) error(400);
+	if (!isElectionTypeId(type) || !isIsoDate(date)) error(400);
 
 	const now = new Date();
 	const current = getCurrentState();

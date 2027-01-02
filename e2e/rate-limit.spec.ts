@@ -1,3 +1,6 @@
+import { request as httpRequest } from 'node:http';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { ORIGIN, PASSWORD } from './support/env.ts';
 import { expect, test } from './support/test.ts';
 
 /** Requests from a public address; everything else in these tests comes from a private one. */
@@ -32,4 +35,49 @@ test('GraphQL is limited under every spelling of its path', async ({ request }) 
 		)
 	);
 	expect(statuses).toContain(429);
+});
+
+/** A login whose password follows once `sendBody` resolves; answers with the status. */
+const slowLogin = (password: string, ip: string, sendBody: Promise<unknown>) =>
+	new Promise<number>((done, failed) => {
+		const body = new URLSearchParams({ password }).toString();
+		const req = httpRequest(
+			`${ORIGIN}/admin/login`,
+			{
+				method: 'POST',
+				headers: {
+					Accept: 'text/html',
+					'Content-Length': body.length,
+					'Content-Type': 'application/x-www-form-urlencoded',
+					Origin: ORIGIN,
+					'X-Forwarded-For': ip
+				}
+			},
+			(res) => {
+				res.resume();
+				done(res.statusCode!);
+			}
+		);
+		req.on('error', failed);
+		req.flushHeaders();
+		void sendBody.then(() => req.end(body));
+	});
+
+test('guessing the admin password in parallel stops after ten', async () => {
+	const { retry } = test.info();
+	// A retry must not find the attempts of the run before.
+	const attacker = `203.0.113.${100 + retry}`;
+	const elsewhere = `203.0.113.${110 + retry}`;
+	// All of them are at the server before the first password is, so they truly run in parallel.
+	const allArrived = sleep(500);
+	const statuses = await Promise.all(
+		Array.from({ length: 40 }, (_, i) => slowLogin(`falsch-${i}`, attacker, allArrived))
+	);
+	expect(statuses.filter((s) => s === 401)).toHaveLength(10);
+	expect(statuses.filter((s) => s === 429)).toHaveLength(30);
+	// Not even the right password gets in from there any more, but it does from elsewhere, and logging
+	// in often is no offence.
+	const now = Promise.resolve();
+	expect(await slowLogin(PASSWORD, attacker, now)).toBe(429);
+	for (let i = 0; i < 12; i++) expect(await slowLogin(PASSWORD, elsewhere, now)).toBe(303);
 });

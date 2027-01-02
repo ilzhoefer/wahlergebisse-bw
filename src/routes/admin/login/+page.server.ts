@@ -4,14 +4,12 @@ import {
 	createSessionToken,
 	SESSION_COOKIE_NAME
 } from '#lib/server/auth/session.ts';
+import { createAttemptLimit } from '#lib/server/auth/attempts.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-// Failed attempts per client IP. Behind a reverse proxy set adapter-node's ADDRESS_HEADER (e.g.
+// Wrong passwords per client IP. Behind a reverse proxy set adapter-node's ADDRESS_HEADER (e.g.
 // X-Forwarded-For), or every visitor shares the proxy's IP and one attacker locks out the admin too.
-// ponytail: per-process, resets on restart; fine for a single instance.
-const MAX_FAILURES = 10;
-const WINDOW_MS = 15 * 60 * 1000;
-const failures = new Map<string, { count: number; resetAt: number }>();
+const attempts = createAttemptLimit(10, 15 * 60 * 1000);
 
 export const load: PageServerLoad = ({ locals }) => {
 	if (locals.isAdmin) redirect(303, '/admin');
@@ -20,20 +18,19 @@ export const load: PageServerLoad = ({ locals }) => {
 export const actions: Actions = {
 	default: async ({ request, cookies, getClientAddress }) => {
 		const ip = getClientAddress();
-		const now = Date.now();
-		for (const [key, entry] of failures) if (entry.resetAt <= now) failures.delete(key);
-		const entry = failures.get(ip);
-		if (entry && entry.count >= MAX_FAILURES) return fail(429, { error: 'too_many_attempts' });
+		// Before the first await: counted afterwards, parallel guesses would all get through.
+		if (!attempts.begin(ip)) return fail(429, { error: 'too_many_attempts' });
 
 		const form = await request.formData();
 		const password = form.get('password')?.toString() ?? '';
 
-		if (!checkPassword(password)) {
-			if (entry) entry.count += 1;
-			else failures.set(ip, { count: 1, resetAt: now + WINDOW_MS });
-			return fail(401, { error: 'wrong_password' });
+		const correct = await checkPassword(password);
+		if (correct === null) {
+			attempts.refund(ip);
+			return fail(503, { error: 'busy' });
 		}
-		failures.delete(ip);
+		if (!correct) return fail(401, { error: 'wrong_password' });
+		attempts.clear(ip);
 
 		cookies.set(SESSION_COOKIE_NAME, createSessionToken(), {
 			path: '/',

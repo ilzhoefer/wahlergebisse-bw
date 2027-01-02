@@ -1,5 +1,5 @@
 import { EUROPA, GEMEINDEN, electionOf, totals } from './support/data.ts';
-import { ADMIN_STATE, PASSWORD } from './support/env.ts';
+import { ADMIN_STATE, ORIGIN, PASSWORD } from './support/env.ts';
 import {
 	expect,
 	expectOutcome,
@@ -93,6 +93,23 @@ test.describe('logged in', () => {
 		await dialog.getByRole('button', { name: 'Löschen und neu laden' }).click();
 		await expect(page.getByRole('button', { name: 'Crawl läuft …' })).toBeVisible();
 		await expect(page.getByText(/abgeschlossen in/)).toBeVisible({ timeout: 30_000 });
+	});
+
+	test('a day that does not exist is refused', async ({ request }) => {
+		const crawl = { date: '2025-02-31', electionTypeId: 1 };
+		expect((await request.post('/admin/crawl', { data: crawl })).status()).toBe(400);
+		const schedule = {
+			electionType: '1',
+			date: '2025-02-31',
+			startsAt: '2025-02-28T18:00',
+			endsAt: '2025-02-28T23:00',
+			intervalMinutes: '15'
+		};
+		const saved = await request.post('/admin/zeitplan?/save', {
+			form: schedule,
+			headers: { Origin: ORIGIN }
+		});
+		expect(saved.status()).toBe(400);
 	});
 
 	test('data quality finds nothing wrong', async ({ page }) => {

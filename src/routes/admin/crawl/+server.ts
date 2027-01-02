@@ -1,5 +1,7 @@
 import type { RequestHandler } from './$types';
 import { requireAdmin } from '#lib/server/auth/session.ts';
+import { isElectionTypeId } from '#lib/electionTypeId.ts';
+import { isIsoDate } from '#lib/isoDate.ts';
 import { startCrawl } from '#lib/server/crawl-runner/index.ts';
 
 export const POST: RequestHandler = async ({ request, locals }) => {
@@ -13,7 +15,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 	const parallel = Number.isFinite(Number(body.parallel)) ? Number(body.parallel) : undefined;
 	const fullRun = body.fullRun === true;
 
-	if (!date || !Number.isFinite(electionTypeId)) {
+	if (!isIsoDate(date) || !isElectionTypeId(electionTypeId)) {
 		return Response.json({ started: false, reason: 'missing_fields' }, { status: 400 });
 	}
 

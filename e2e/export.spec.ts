@@ -9,6 +9,7 @@ import {
 	stationResult,
 	totals
 } from './support/data.ts';
+import { ORIGIN } from './support/env.ts';
 import { expect, test } from './support/test.ts';
 
 const gr24 = electionOf(GEMEINDERAT, '2024-06-09');
@@ -105,6 +106,29 @@ test('nothing can be downloaded without a Gemeinde or a file', async ({ page }) 
 	await expect(page.getByRole('button', { name: 'Keine Datenart gewählt' })).toBeDisabled();
 	await page.getByRole('button', { name: 'Auswahl leeren' }).click();
 	await expect(page.getByRole('button', { name: 'Keine Gemeinden gewählt' })).toBeDisabled();
+});
+
+test('a day that does not exist is refused, not a server error', async ({ request }) => {
+	for (const day of ['2025-02-31', '2025-13-01', '0000-01-01']) {
+		expect((await request.get(`/api/live?wahl=6&datum=${day}`)).status()).toBe(400);
+		expect((await request.get(`/daten/export/6/${day}.zip`)).status()).toBe(404);
+		const form = { rs: String(BOEBLINGEN.rs), electionType: '6', date: day, meta: 'on' };
+		const post = await request.post('/daten/export', { form, headers: { Origin: ORIGIN } });
+		expect(post.status()).toBe(400);
+	}
+});
+
+test('numbers too large for the database are refused, not a server error', async ({ request }) => {
+	const tooLarge = '99999999999999999999';
+	const live = await request.get(`/api/live?wahl=${tooLarge}&datum=2024-06-09`);
+	expect(live.status()).toBe(400);
+	expect((await request.get(`/daten/export/${tooLarge}/2024-06-09.zip`)).status()).toBe(404);
+	const valid = { rs: String(BOEBLINGEN.rs), electionType: '6', date: '2024-06-09', meta: 'on' };
+	for (const wrong of [{ rs: tooLarge }, { electionType: tooLarge }]) {
+		const form = { ...valid, ...wrong };
+		const post = await request.post('/daten/export', { form, headers: { Origin: ORIGIN } });
+		expect(post.status()).toBe(400);
+	}
 });
 
 test('the fixed link has every file and the sources', async ({ request }) => {

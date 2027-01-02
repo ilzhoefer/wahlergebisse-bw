@@ -146,6 +146,7 @@
 	"admin_login_submit": "Anmelden",
 	"admin_login_error_wrong_password": "Falsches Passwort",
 	"admin_login_error_too_many_attempts": "Zu viele Fehlversuche. Bitte in 15 Minuten erneut versuchen.",
+	"admin_login_error_busy": "Gerade gibt es zu viele Anmeldeversuche. Bitte gleich erneut versuchen.",
 
 	"admin_title": "Admin",
 	"admin_logout": "Abmelden",
