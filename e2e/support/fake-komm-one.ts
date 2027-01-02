@@ -189,10 +189,24 @@ function answer(path: string): unknown {
 	return station ? ergebnis(e, gemeinde, station, Number(result![2])) : null;
 }
 
+/** Answers a test has put in place of the computed ones, by path (see `kommOneAnswers` in test.ts). */
+const overrides = new Map<string, unknown>();
+
 const port = Number(process.argv[2] ?? 4010);
-createServer((req, res) => {
-	if (req.url === '/') return res.end('ok'); // Playwright waits for this
-	const body = answer(req.url ?? '');
+createServer(async (req, res) => {
+	const path = req.url ?? '';
+	if (path === '/') return res.end('ok'); // Playwright waits for this
+	if (req.method === 'DELETE') {
+		overrides.clear();
+		return res.end();
+	}
+	if (req.method === 'PUT') {
+		let sent = '';
+		for await (const chunk of req) sent += chunk;
+		overrides.set(path, JSON.parse(sent));
+		return res.end();
+	}
+	const body = overrides.has(path) ? overrides.get(path) : answer(path);
 	if (body === null) return res.writeHead(404).end();
 	res.setHeader('Content-Type', typeof body === 'string' ? 'text/plain' : 'application/json');
 	res.end(typeof body === 'string' ? body : JSON.stringify(body));

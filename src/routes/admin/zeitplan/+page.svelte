@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import type { SubmitFunction } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import SiteHeader from '#lib/components/SiteHeader.svelte';
 	import { formatBerlin, toBerlinLocal } from '#lib/berlinTime.ts';
@@ -18,6 +19,9 @@
 		endsAt: s ? toBerlinLocal(s.endsAt) : `${today}T23:59`,
 		active: s?.active ?? true
 	});
+
+	/** Without this, the form goes blank after saving, and saving again would store an inactive schedule. */
+	const keepFields: SubmitFunction = () => (result) => result.update({ reset: false });
 
 	const statusText = (status: string) =>
 		status === 'running'
@@ -51,7 +55,7 @@
 				{/if}
 			</div>
 
-			<form method="POST" action="?/save" {@attach enhance()} class="fields">
+			<form method="POST" action="?/save" {@attach enhance(keepFields)} class="fields">
 				<label>
 					<span class="map-lbl">{m.admin_crawl_electiontype_label()}</span>
 					<select class="input" name="electionType" value={defaults.electionType}>

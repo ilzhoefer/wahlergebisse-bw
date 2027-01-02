@@ -354,3 +354,44 @@ test('a low window still has room for the results', async ({ page }) => {
 	await expect(partyRow(page, 'FDP')).toBeInViewport({ ratio: 1 });
 	await expect(csv).toBeInViewport({ ratio: 1 });
 });
+
+test.describe('on election night', () => {
+	const query = 'wahl=6&datum=2024-06-09';
+	const idle = { live: false, updatedAt: '2024-06-09T15:00:00.000Z', gemeinden: 0, total: 10 };
+
+	test('a map opened before the count notices its start', async ({ page }) => {
+		let status: object | null = idle;
+		await page.route('**/api/live?*', (route) =>
+			status ? route.fulfill({ json: status }) : route.fulfill({ status: 503 })
+		);
+		await page.clock.install();
+		await openMap(page, query);
+		const notice = page.getByText(/Auszählung läuft/).filter({ visible: true });
+		await expect(notice).toHaveCount(0);
+
+		// One failed request doesn't end it either.
+		status = null;
+		await page.clock.runFor('06:00');
+		status = { ...idle, live: true, gemeinden: 3 };
+		await page.clock.runFor('06:00');
+		await expect(notice).toBeVisible();
+
+		status = { ...idle, updatedAt: '2024-06-09T17:00:00.000Z', gemeinden: 10 };
+		await page.clock.runFor('01:00');
+		await expect(
+			page.getByRole('button', { name: 'Neue Ergebnisse laden' }).filter({ visible: true })
+		).toBeVisible();
+	});
+
+	test('an embedded map reloads itself when new results are in', async ({ page }) => {
+		let status = idle;
+		await page.route('**/api/live?*', (route) => route.fulfill({ json: status }));
+		await page.clock.install();
+		await page.goto(`/?${query}&embed=1`);
+		await expect(page.locator('canvas.maplibregl-canvas')).toBeVisible();
+		status = { ...idle, updatedAt: '2024-06-09T17:00:00.000Z' };
+		const reloaded = page.waitForEvent('load');
+		await page.clock.runFor('06:00');
+		await reloaded;
+	});
+});

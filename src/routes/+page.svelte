@@ -822,11 +822,14 @@
 	);
 
 	// ---- Election night ------------------------------------------------------------------------
-	// While a crawl of the shown election runs (or the admin schedule covers now), poll its status;
+	// While a crawl of the shown election runs (or the admin schedule covers now), poll its status
+	// every minute, otherwise every few minutes, so a map opened before the count notices its start;
 	// once a newer run has finished, offer a reload — the whole view is in the URL, so nothing is lost.
 	// Embeds reload on their own, since nobody is there to click.
 
 	const LIVE_POLL_MS = 60_000;
+	/** While nothing is live, every fifth time: the map may have been open since before the count. */
+	const IDLE_POLLS = 5;
 	let live = $state<LiveStatus | null>(null);
 	let liveFirstUpdate = $state<string | null | undefined>(undefined);
 	$effect(() => {
@@ -837,16 +840,20 @@
 		if (!et || !d) return;
 		let stopped = false;
 		const poll = async () => {
-			const res = await fetch(`/api/live?${new URLSearchParams({ wahl: String(et), datum: d })}`);
-			if (stopped || !res.ok) return;
+			const res = await fetch(
+				`/api/live?${new URLSearchParams({ wahl: String(et), datum: d })}`
+			).catch(() => null);
+			if (!res?.ok) return;
 			const status = (await res.json()) as LiveStatus;
+			if (stopped) return;
 			if (liveFirstUpdate === undefined) liveFirstUpdate = status.updatedAt;
 			live = status;
 			if (embed && status.updatedAt !== liveFirstUpdate) location.reload();
 		};
 		void poll();
+		let ticks = 0;
 		const timer = setInterval(() => {
-			if (live?.live) void poll();
+			if (live?.live || ++ticks % IDLE_POLLS === 0) void poll();
 		}, LIVE_POLL_MS);
 		return () => {
 			stopped = true;
