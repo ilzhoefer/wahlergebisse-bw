@@ -73,6 +73,13 @@ test.describe('Landtagswahl 2026, from the Statistisches Landesamt', () => {
 		}
 	});
 
+	test('its candidates, each in their own Wahlkreis', async ({ page }) => {
+		for (const wk of [27, 28]) {
+			await openMap(page, `${LTW26}&stimme=e&ebene=Wahlkreis&wk=${wk}`);
+			await expect(partyRow(page, 'CDU')).toContainText(`Mustermann-W${wk}K1`);
+		}
+	});
+
 	test('a Wahlbezirk with its share of the postal votes', async ({ page }) => {
 		await openMap(page, `${LTW26}&stimme=z&gebiet=${STUTTGART.rs}&wb=006-11`);
 		// 006-61 serves only this one, so its votes count in full.

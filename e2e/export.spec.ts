@@ -80,7 +80,9 @@ for (const { kind, file, rows, contains } of [
 test('addresses from the html5 export', async ({ page }) => {
 	await choose(page, ['metaPs'], 'Landtagswahl 14.03.2021');
 	const text = (await download(page)).data.toString();
-	expect(text.match(/Musterweg 2, 12345 Böblingen/g)).toHaveLength(3);
+	expect(text.match(/Musterweg 2, 12345 Böblingen/g)).toHaveLength(
+		BOEBLINGEN.stations.filter((s) => !s.postal).length
+	);
 });
 
 test('results per candidate', async ({ page }) => {

@@ -20,6 +20,16 @@
 						detail: () => ''
 					},
 					{
+						title: m.quality_incomplete(),
+						hint: m.quality_incomplete_hint(),
+						items: data.report.incompleteResults,
+						detail: (i: CityIssue) =>
+							m.quality_incomplete_detail({
+								stations: String(i.stations ?? 0),
+								total: String(i.stationsTotal ?? 0)
+							})
+					},
+					{
 						title: m.quality_missing_aggregates(),
 						hint: m.quality_missing_aggregates_hint(),
 						items: data.report.missingAggregates,

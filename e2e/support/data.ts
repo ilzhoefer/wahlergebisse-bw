@@ -333,11 +333,26 @@ const PERSONAL_WEIGHT = [20, 18, 14, 12, 10, 26];
 /** Musterliste's candidates are in alphabetical order, the one list the analysis must skip. */
 export const ALPHABETICAL_LIST = 'Musterliste';
 
+/** The first three on the FDP's ballot for the council of Konstanz: two that only "sen." and "jun."
+ * tell apart, and one that is also known without it. */
+export const SUFFIXED = {
+	place: GEMEINDEN[7],
+	list: 3,
+	names: [
+		'Max Mustermann-KN4F sen.',
+		'Max Mustermann-KN4F jun.',
+		'Erika Mustermann-KN4T jun.'
+	] as const
+};
+
 export function candidatesOf(place: { code: string }, listIndex: number, lists: Liste[]): string[] {
 	const order = lists[listIndex].name === ALPHABETICAL_LIST ? [1, 2, 3, 4, 5, 6] : BALLOT_ORDER;
-	return order.map(
+	const names = order.map(
 		(n) => `${n % 2 ? 'Max' : 'Erika'} Mustermann-${place.code}${listIndex + 1}${n}`
 	);
+	return place.code === SUFFIXED.place.code && listIndex === SUFFIXED.list
+		? [...SUFFIXED.names, ...names.slice(3)]
+		: names;
 }
 
 export interface StationResult {

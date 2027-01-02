@@ -136,6 +136,7 @@ test.describe('logged in', () => {
 		await page.getByLabel('Wahlart').selectOption({ label: 'Europawahl' });
 		await page.getByLabel('Wahltag').fill('2024-06-09');
 		await page.getByLabel('Minuten zwischen den Läufen').fill('1440');
+		await page.getByRole('checkbox').check(); // Off if this test ran before.
 		await page.getByRole('button', { name: 'Speichern' }).click();
 		await expect(page.getByText('Gespeichert.')).toBeVisible();
 		// The form still shows what was saved, so changing one field and saving again keeps the rest.
