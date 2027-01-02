@@ -18,7 +18,6 @@ import {
 	electionVoteDistrictMapping,
 	electionElectedCandidates,
 	electionParty,
-	electionPartyFamily,
 	pollingStations
 } from '#lib/server/db/schema.ts';
 
@@ -685,8 +684,14 @@ async function getErststimmeCandidates(
 						: sql`split_part(coalesce(ps.name, ''), ' ', 1)`;
 	const join =
 		grain === 'wahlkreis'
-			? sql`JOIN election_vote_district_mapping m ON m.rs = er.rs AND m.election_type = e.election_type
-				AND m.date = e.date AND (m.ps_id IS NULL OR m.ps_id = er.ps_id)`
+			? // A Gemeinde split across Wahlkreise can have a whole-Gemeinde row for each of them besides its
+				// station rows; only the latter tell which Wahlkreis a station's candidate ran in.
+				sql`JOIN (
+					SELECT DISTINCT rs, ps_id, district_id,
+						bool_or(ps_id IS NOT NULL) OVER (PARTITION BY rs) AS by_station
+					FROM election_vote_district_mapping
+					WHERE election_type = ${electionType} AND date = ${date}
+				) m ON m.rs = er.rs AND (m.ps_id = er.ps_id OR (m.ps_id IS NULL AND NOT m.by_station))`
 			: grain === 'wahlbezirk'
 				? sql`JOIN polling_stations ps ON ps.rs = er.rs AND ps.ps_id = er.ps_id
 					AND ps.election_id = er.election_id`
@@ -895,7 +900,7 @@ async function getRegionBreakdownsBase(
 		!ballots &&
 		((electionType === GEMEINDERATSWAHL_TYPE && grain === 'gemeinde') ||
 			(electionType === KREISTAGSWAHL_TYPE && grain === 'kreis'));
-	const seatCounts = seatsHere ? await getSeatCounts(db, rsList, electionType, date) : null;
+	const seatCounts = seatsHere ? await getSeatCounts(db, rsList, grain, electionType, date) : null;
 
 	let partyRows = partyRowsRaw
 		.filter((r) => votetypeFilter === null || r.votetypeId === votetypeFilter)
@@ -912,10 +917,7 @@ async function getRegionBreakdownsBase(
 		grain === 'gemeinde' || (grain === 'kreis' && electionType === KREISTAGSWAHL_TYPE)
 			? grain
 			: null;
-	// ponytail: per-list seats are only resolvable per Gemeinde (party_ids differ across a Kreis); no
-	// Kreistag seats are crawled yet, so a Kreis with seat data just keeps the family view for now.
-	const kreisHasSeats = splitGrain === 'kreis' && (seatCounts?.byParty.size ?? 0) > 0;
-	if (splitGrain && !kreisHasSeats) {
+	if (splitGrain) {
 		// Bundestag/Landtag: every party has its own family, so "Sonstige" holds only independent
 		// Erststimme candidates — kept as one row, which the client labels "Einzelbewerber:in / Name"
 		// where it's a single person (see getErststimmeCandidates), like at Wahlkreis grain.
@@ -924,17 +926,14 @@ async function getRegionBreakdownsBase(
 		const lists = (await getSplitLists(db, rsList, splitGrain, electionType, date, ballots)).filter(
 			(l) => (votetypeFilter === null || l.votetypeId === votetypeFilter) && !independentsOnly(l)
 		);
-		if (lists.length > 0)
-			partyRows = splitLists(partyRows, lists, seatsHere ? (seatCounts?.byParty ?? null) : null);
+		if (lists.length > 0) partyRows = splitLists(partyRows, lists, seatCounts?.byList ?? null);
 	}
 
 	const breakdowns = assembleBreakdowns(
 		metaRows.filter((r) => votetypeFilter === null || r.votetypeId === votetypeFilter),
 		partyRows,
-		// Every requested rs counts as "seats apply here" once the election/grain combo allocates seats
-		// at all — not just the ones a candidate happened to be found for — so a region with genuinely
-		// zero recorded winners still reports `seatTotal: 0` rather than `null` (see doc comment below).
-		seatsHere ? new Set(rsList.map(String)) : null
+		// Only where elected members are on record: no council has 0 seats, the source just doesn't list them.
+		seatCounts && new Set(seatCounts.byList.keys())
 	);
 	if (grain !== 'gemeinde') return breakdowns;
 	// Gemeinden imported from Kreis open data whose postal votes are counted elsewhere (kreisOpenData.ts).
@@ -949,13 +948,19 @@ const CATCH_ALL_FAMILIES = [90, SONSTIGE_FAMILY];
 /** Distinct muted tones for individual local lists, so they stay apart in the seat chart. */
 const LOCAL_LIST_COLORS = ['#8c7355', '#c2a67a', '#5f5140', '#d8c9ae', '#a8906e', '#77664f'];
 
+/** SQL: the rs of the Gemeinde, or of the Kreis, that a row of table `alias` belongs to. */
+const areaRs = (grain: 'gemeinde' | 'kreis', alias: string) =>
+	grain === 'kreis'
+		? sql.raw(`rpad(substr(${alias}.rs::text, 1, 4), 11, '0')::bigint`)
+		: sql.raw(`${alias}.rs`);
+
 interface SplitList {
 	rs: number;
 	votetypeId: number;
 	/** Every family the list is counted for — several for a joint list. */
 	families: number[];
-	/** The list's party_id — only meaningful per Gemeinde (a Kreis groups several). */
-	partyId: number;
+	/** What getSeatCounts counts the list's seats under: its party_id, in a Kreis its name. */
+	key: string;
 	name: string;
 	voteCount: number;
 }
@@ -975,11 +980,9 @@ async function getSplitLists(
 	date: string,
 	ballots?: Ballots
 ): Promise<SplitList[]> {
-	const rsOf = (alias: string) =>
-		grain === 'kreis'
-			? sql.raw(`rpad(substr(${alias}.rs::text, 1, 4), 11, '0')::bigint`)
-			: sql.raw(`${alias}.rs`);
-	// So has every Ortschaft's election of an Ortschaftsratswahl (types 8 and 10, see ownElections).
+	const rsOf = (alias: string) => areaRs(grain, alias);
+	// A list has another party_id in every Gemeinde of a Kreis, and in every Ortschaft's election of an
+	// Ortschaftsratswahl (types 8 and 10, see ownElections).
 	const byName = grain === 'kreis' || electionType === 8 || electionType === 10;
 	const listKey = byName ? sql`ep.name` : sql`er.party_id`;
 	const incomparable = ballots ? await getIncomparable(db, electionType, date) : [];
@@ -1000,7 +1003,7 @@ async function getSplitLists(
 			HAVING count(DISTINCT epf.party_family_id) > 1
 				OR bool_or(epf.party_family_id IN (${sql.join(CATCH_ALL_FAMILIES, sql`, `)}))
 		)
-		SELECT ${rsOf('er')} AS rs, er.votetype_id, fam.families, min(er.party_id) AS party_id,
+		SELECT ${rsOf('er')} AS rs, er.votetype_id, fam.families, ${listKey}::text AS key,
 			min(ep.name) AS name, SUM(er.vote_count)::float8 AS vote_count
 		FROM fam
 		JOIN election_result er ON er.rs = fam.rs AND er.election_id = fam.election_id
@@ -1014,7 +1017,7 @@ async function getSplitLists(
 		rs: Number(r.rs),
 		votetypeId: Number(r.votetype_id),
 		families: (r.families as (number | string)[]).map(Number),
-		partyId: Number(r.party_id),
+		key: String(r.key),
 		name: String(r.name),
 		voteCount: Number(r.vote_count)
 	}));
@@ -1025,7 +1028,7 @@ async function getSplitLists(
  * votes are subtracted from every family the list counts for (a family left with nothing — e.g.
  * "Wählervereinigungen", or Volt where it only ran jointly — disappears), shares follow from votes
  * with the area's own denominator (share ÷ votes is the same for every row of one area), seats come
- * per party_id (`seatsByParty`: rs → party_id → seats; getSeatCounts leaves these lists out of the
+ * per list (`seatsByList`: rs → list key → seats; getSeatCounts leaves joint lists out of the
  * family seats). Joint lists get their partners' colours mixed, local lists a muted tone each.
  */
 function splitLists<
@@ -1042,7 +1045,7 @@ function splitLists<
 >(
 	rows: T[],
 	lists: SplitList[],
-	seatsByParty: Map<string, Map<number, number>> | null,
+	seatsByList: Map<string, Map<string, number>> | null,
 	/** Map colouring: a local list keeps its catch-all family's name and colour ("Wählervereinigungen"),
 	 * so the legend gets one entry instead of every local list's name. */
 	familyLookForLocalLists = false
@@ -1085,7 +1088,7 @@ function splitLists<
 			voteCount: l.voteCount,
 			votePercent: pctPerVote === null ? null : String(l.voteCount * pctPerVote),
 			// Like a family without seats (absent from getSeatCounts): no seat number rather than 0.
-			seats: seatsByParty ? (seatsByParty.get(String(l.rs))?.get(l.partyId) ?? null) : null
+			seats: seatsByList ? (seatsByList.get(String(l.rs))?.get(l.key) ?? null) : null
 		});
 	}
 	// Drop what's left of a family that only contained split lists (half a vote of float slack).
@@ -1140,9 +1143,8 @@ interface KeyedPartyRow {
 
 /** Shared assembly step for `getRegionBreakdowns`'s five grains: join already-keyed meta+party rows
  * (each query above maps its own columns down to this common `{key, ...}` shape) into one
- * `RegionBreakdown` per key, sorted by vote share. `keysWithSeatTotal` marks which regions the current
- * election/grain combo allocates seats for at all (so a region with zero recorded winners still reports
- * `seatTotal: 0`, not `null`), distinct from an individual row's `seats` simply being absent. */
+ * `RegionBreakdown` per key, sorted by vote share. `keysWithSeatTotal`: the regions whose elected
+ * members are known; the others get `seatTotal: null`. */
 function assembleBreakdowns(
 	metaRows: KeyedMetaRow[],
 	partyRows: KeyedPartyRow[],
@@ -1185,68 +1187,54 @@ function assembleBreakdowns(
 	});
 }
 
-/** Seats won per rs+party-family, from `electionElectedCandidates` — resolved in two round trips (candidate
- * rows, then their party's family) and merged in JS, since `electionElectedCandidates.partyId` only
- * identifies a party within one rs+election (see schema.ts), same as everywhere else this codebase joins
- * across that boundary. */
+/** Seats won per Gemeinde, or per Kreis for a Kreistagswahl. A Kreistag member is stored for every
+ * Gemeinde of their Wahlkreis (see kreistagMembers.ts), so there each name counts once per list. */
 async function getSeatCounts(
 	db: Db,
 	rsList: number[],
+	grain: 'gemeinde' | 'kreis',
 	electionType: number,
 	date: string
 ): Promise<{
 	/** rs → party family → seats */
 	byFamily: Map<string, Map<number, number>>;
-	/** rs → party_id → seats (splits the catch-all families into their lists, see splitCatchAll) */
-	byParty: Map<string, Map<number, number>>;
+	/** rs → list → seats, for the lists shown as rows of their own (see splitLists and SplitList.key) */
+	byList: Map<string, Map<string, number>>;
 }> {
-	const candidates = await db
-		.select({
-			rs: electionElectedCandidates.rs,
-			electionId: electionElectedCandidates.electionId,
-			partyId: electionElectedCandidates.partyId
-		})
-		.from(electionElectedCandidates)
-		.where(
-			and(
-				eq(electionElectedCandidates.electionType, electionType),
-				eq(electionElectedCandidates.date, date),
-				inArray(electionElectedCandidates.rs, rsList)
-			)
-		);
-	if (candidates.length === 0) return { byFamily: new Map(), byParty: new Map() };
-
-	const families = await db
-		.selectDistinct({
-			rs: electionPartyFamily.rs,
-			electionId: electionPartyFamily.electionId,
-			partyId: electionPartyFamily.partyId,
-			partyFamilyId: electionPartyFamily.partyFamilyId
-		})
-		.from(electionPartyFamily)
-		.where(inArray(electionPartyFamily.rs, rsList));
-	const familiesByKey = new Map<string, number[]>();
-	for (const f of families) {
-		const key = `${f.rs}:${f.electionId}:${f.partyId}`;
-		familiesByKey.set(key, [...(familiesByKey.get(key) ?? []), f.partyFamilyId]);
-	}
+	const rs = areaRs(grain, 'ec');
+	// A list has a different party_id in every Gemeinde of a Kreis, only its name is the same.
+	const list = grain === 'kreis' ? sql`ep.name` : sql`ec.party_id::text`;
+	const rows = (await db.execute(sql`
+		WITH members AS (
+			SELECT DISTINCT ON (${rs}, ec.election_id, ${list}, ec.name)
+				${rs} AS rs, ${list} AS list, ec.rs AS gemeinde, ec.election_id, ec.party_id
+			FROM election_elected_candidates ec
+			JOIN election_party ep ON ep.rs = ec.rs AND ep.election_id = ec.election_id
+				AND ep.party_id = ec.party_id AND ep.votetype_id = 0
+			WHERE ec.election_type = ${electionType} AND ec.date = ${date}
+				AND ${rs} IN (${sql.join(rsList, sql`, `)})
+		)
+		SELECT m.rs, m.list, ARRAY(
+				SELECT DISTINCT f.party_family_id FROM election_party_family f
+				WHERE f.rs = m.gemeinde AND f.election_id = m.election_id AND f.party_id = m.party_id
+			) AS families
+		FROM members m
+	`)) as unknown as { rs: string; list: string; families: number[] }[];
 
 	const byFamily = new Map<string, Map<number, number>>();
-	const byParty = new Map<string, Map<number, number>>();
-	const bump = (map: Map<string, Map<number, number>>, rs: number, id: number) => {
-		const inner = map.get(String(rs)) ?? new Map<number, number>();
-		inner.set(id, (inner.get(id) ?? 0) + 1);
-		map.set(String(rs), inner);
+	const byList = new Map<string, Map<string, number>>();
+	const bump = <K>(map: Map<string, Map<K, number>>, area: string, key: K) => {
+		const inner = map.get(area) ?? new Map<K, number>();
+		inner.set(key, (inner.get(key) ?? 0) + 1);
+		map.set(area, inner);
 	};
-	for (const c of candidates) {
-		if (c.partyId === null) continue;
-		bump(byParty, c.rs, c.partyId);
+	for (const r of rows) {
+		bump(byList, String(r.rs), r.list);
 		// A joint list's seats belong to the list itself (shown as its own row, see splitLists), not
 		// to any one partner family.
-		const families = familiesByKey.get(`${c.rs}:${c.electionId}:${c.partyId}`) ?? [];
-		if (families.length === 1) bump(byFamily, c.rs, families[0]);
+		if (r.families.length === 1) bump(byFamily, String(r.rs), Number(r.families[0]));
 	}
-	return { byFamily, byParty };
+	return { byFamily, byList };
 }
 
 /** Cities with more than one Wahlkreis need per-polling-station district resolution (see aggregates());
@@ -1270,14 +1258,29 @@ export interface CandidateResult {
 	elected: boolean;
 }
 
-/** "Mustermann, Max" (elected-members table) and "Dr. Max Mustermann" (results) → same key. */
+/** "Mustermann, Max" (elected-members table) and "Dr. Max Mustermann" (results) → same key. Titles and
+ * initials are left out, but not "jun."/"sen.": that is all that tells a father from his son. SQL
+ * twin: nameKeySql (scraper/candidates.ts). */
 export function nameKey(name: string): string {
 	return name
 		.toLowerCase()
 		.split(/[\s,]+/)
+		.map((t) => t.replace(/^(jun|sen|jr|sr)\.$/, '$1'))
 		.filter((t) => t && !/^(dr|prof|dipl|ing)\.?$/.test(t) && !t.endsWith('.'))
 		.sort()
 		.join(' ');
+}
+
+/**
+ * Whether a mandate file and a ballot mean the same person, given that Wahlkreis and party are the
+ * same. They rarely spell names alike: the files keep only the first given name, a ballot may leave
+ * out one half of a double name. So all words of one name must be in the other, and at least two.
+ */
+export function samePerson(mandate: string, ballot: string): boolean {
+	const [short, long] = [mandate, ballot]
+		.map((name) => new Set(nameKey(name).split(/[\s-]+/)))
+		.sort((a, b) => a.size - b.size);
+	return short.size > 1 && [...short].every((word) => long.has(word));
 }
 
 /**

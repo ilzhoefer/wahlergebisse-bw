@@ -1,6 +1,6 @@
 /**
  * Data quality report for one election (type + date), shown on /admin/qualitaet after a crawl:
- * Gemeinden without results or map aggregates, stations whose candidate/party votes don't add up to
+ * Gemeinden without results or with only some of them, or without map aggregates, stations whose candidate/party votes don't add up to
  * the station's total, ballot lists without a party family, and impossible turnout figures.
  */
 import { sql } from 'drizzle-orm';
@@ -11,8 +11,10 @@ type Db = typeof DbType;
 export interface CityIssue {
 	rs: number;
 	name: string;
-	/** Affected Wahlbezirke (sum and turnout checks). */
+	/** Affected Wahlbezirke (gaps, sum and turnout checks). */
 	stations: number | null;
+	/** All its Wahlbezirke (gaps). */
+	stationsTotal: number | null;
 	/** Largest relative gap between summed votes and the station total, in % (sum check). */
 	worstPct: number | null;
 	/** Ballot lists without a party family (mapping check). */
@@ -24,6 +26,7 @@ export interface QualityReport {
 	gemeinden: number;
 	withResults: number;
 	missingResults: CityIssue[];
+	incompleteResults: CityIssue[];
 	missingAggregates: CityIssue[];
 	sumMismatches: CityIssue[];
 	unmappedParties: CityIssue[];
@@ -36,6 +39,7 @@ async function rows(db: Db, query: ReturnType<typeof sql>): Promise<CityIssue[]>
 		rs: Number(r.rs),
 		name: String(r.name ?? r.rs),
 		stations: r.stations == null ? null : Number(r.stations),
+		stationsTotal: r.stations_total == null ? null : Number(r.stations_total),
 		worstPct: r.worst_pct == null ? null : Number(r.worst_pct),
 		lists: r.lists == null ? null : String(r.lists)
 	}));
@@ -57,6 +61,7 @@ export async function getQualityReport(
 	const [
 		coverage,
 		missingResults,
+		incompleteResults,
 		missingAggregates,
 		sumMismatches,
 		unmappedParties,
@@ -72,6 +77,30 @@ export async function getQualityReport(
 			sql`WITH ${el}
 				SELECT el.rs, c.name FROM el JOIN cities c ON c.rs = el.rs
 				GROUP BY el.rs, c.name HAVING NOT bool_or(el.has_results) ORDER BY c.name`
+		),
+		// A Wahlbezirk needs a result for each of the election's votes (Erst- and Zweitstimme). Gemeinden
+		// without any are listed above already.
+		rows(
+			db,
+			sql`WITH ${el},
+				votes AS (
+					SELECT election_id, rs, count(*) AS n
+					FROM elections_votetypes JOIN el USING (election_id, rs) GROUP BY 1, 2
+				),
+				counted AS (
+					SELECT election_id, rs, ps_id, count(*) AS n
+					FROM election_result_ps JOIN el USING (election_id, rs) GROUP BY 1, 2, 3
+				)
+				SELECT ps.rs, c.name, count(*) AS stations_total,
+					count(*) FILTER (WHERE coalesce(r.n, 0) < coalesce(v.n, 1)) AS stations
+				FROM polling_stations ps
+				JOIN el ON el.election_id = ps.election_id AND el.rs = ps.rs
+				JOIN cities c ON c.rs = ps.rs
+				LEFT JOIN votes v ON v.election_id = ps.election_id AND v.rs = ps.rs
+				LEFT JOIN counted r ON r.election_id = ps.election_id AND r.rs = ps.rs AND r.ps_id = ps.ps_id
+				GROUP BY ps.rs, c.name
+				HAVING bool_or(el.has_results) AND bool_or(coalesce(r.n, 0) < coalesce(v.n, 1))
+				ORDER BY 4 DESC, c.name`
 		),
 		rows(
 			db,
@@ -123,6 +152,7 @@ export async function getQualityReport(
 		gemeinden: counts?.gemeinden ?? 0,
 		withResults: counts?.with_results ?? 0,
 		missingResults,
+		incompleteResults,
 		missingAggregates,
 		sumMismatches,
 		unmappedParties,

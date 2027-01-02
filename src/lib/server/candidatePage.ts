@@ -6,7 +6,7 @@
  */
 import { sql } from 'drizzle-orm';
 import type { db as DbType } from '#lib/server/db/index.ts';
-import { nameKey } from '#lib/server/map/queries.ts';
+import { nameKey, samePerson } from '#lib/server/map/queries.ts';
 import { memo } from '#lib/server/queryCache.ts';
 import { rsPrefix } from '#lib/map/rs.ts';
 import { shortCityName } from '#lib/server/map/shareMeta.ts';
@@ -53,7 +53,27 @@ export interface CandidatePage {
 export function getCandidatePage(db: Db, name: string): Promise<CandidatePage | null> {
 	const key = nameKey(name);
 	if (!key) return Promise.resolve(null);
-	return memo('candidatePage', key, () => load(db, key));
+	return memo(
+		'candidatePage',
+		key,
+		async () => (await load(db, key)) ?? loadOtherSpelling(db, key)
+	);
+}
+
+const SUFFIXES = ['jun', 'sen', 'jr', 'sr'];
+/** Nobody is called exactly that, but links from before "jun."/"sen." were part of the key, or from a
+ * source that leaves it out, still mean someone: whoever the name fits with or without it. */
+async function loadOtherSpelling(db: Db, key: string): Promise<CandidatePage | null> {
+	const words = key.split(' ');
+	const bare = words.filter((w) => !SUFFIXES.includes(w));
+	const others = (bare.length < words.length ? [''] : SUFFIXES).map((s) =>
+		nameKey([...bare, s].join(' '))
+	);
+	const found = (await db.execute(sql`
+		SELECT DISTINCT name_key FROM election_candidate WHERE name_key IN (${sql.join(others, sql`, `)})
+	`)) as unknown as { name_key: string }[];
+	// Father and son: the link doesn't say which.
+	return found.length === 1 ? load(db, found[0].name_key) : null;
 }
 
 async function load(db: Db, key: string): Promise<CandidatePage | null> {
@@ -214,11 +234,14 @@ async function loadWahlkreisCandidacies(
 			r.election_type === 2 ? names.wahlkreisBundestag : names.wahlkreisLandtag
 		) as Record<string, string>;
 		const m = getWahlkreisMandates(date).find((w) => w.districtId === String(r.district_id));
-		const listEntry = m?.list.find((l) => nameKey(l.name) === key);
+		// One candidate per party and Wahlkreis, so the party rules out namesakes.
+		const isThem = (p: { name: string | null; party: string } | null | undefined) =>
+			!!p?.name && p.party.toLowerCase() === r.party.toLowerCase() && samePerson(p.name, r.name);
+		const listEntry = m?.list.find(isThem);
 		const mandate: Candidacy['mandate'] = !m
 			? null
-			: m.direct?.name && nameKey(m.direct.name) === key
-				? m.direct.seat
+			: isThem(m.direct)
+				? m.direct!.seat
 					? 'direct'
 					: 'directNoSeat'
 				: listEntry
