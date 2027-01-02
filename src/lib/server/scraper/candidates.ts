@@ -5,10 +5,12 @@ import type { Logger } from './client';
 
 type Db = typeof DbType;
 
-/** SQL twin of nameKey (map/queries.ts): lower-cased tokens minus titles, sorted in code-point order. */
+/** SQL twin of nameKey (map/queries.ts): lower-cased tokens minus titles, sorted in code-point order;
+ * "jun." and "sen." stay, without their dot. */
 export const nameKeySql = (column: ReturnType<typeof sql>) => sql`(
 	SELECT string_agg(t, ' ' ORDER BY t COLLATE "C")
-	FROM regexp_split_to_table(lower(${column}), '[\\s,]+') t
+	FROM regexp_split_to_table(lower(${column}), '[\\s,]+') word,
+		regexp_replace(word, '^(jun|sen|jr|sr)\\.$', '\\1') t
 	WHERE t <> '' AND t !~ '^(dr|prof|dipl|ing)\\.?$' AND t !~ '\\.$'
 )`;
 
