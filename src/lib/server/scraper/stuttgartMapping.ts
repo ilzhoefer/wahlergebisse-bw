@@ -13,6 +13,7 @@ import {
 	electionResultAggregatePartyPs
 } from '#lib/server/db/schema.ts';
 import type { Logger } from './client';
+import { inTransaction } from './transaction';
 
 type Db = typeof DbType;
 
@@ -36,7 +37,17 @@ export interface StuttgartDistrictRow {
  * (Bundestag/Landtag district numbers) properties, then rolls up combined in-person+postal results into
  * the `_ps` aggregate tables.
  */
-export async function updateMappingStuttgart(
+export function updateMappingStuttgart(
+	db: Db,
+	districtRows: StuttgartDistrictRow[],
+	date: string,
+	electionTypeId: number,
+	log: Logger
+) {
+	return inTransaction(db, (tx) => rebuildStuttgart(tx, districtRows, date, electionTypeId, log));
+}
+
+async function rebuildStuttgart(
 	db: Db,
 	districtRows: StuttgartDistrictRow[],
 	date: string,
@@ -68,6 +79,17 @@ export async function updateMappingStuttgart(
 				eq(electionResultAggregatePartyPs.rs, STUTTGART_RS),
 				eq(electionResultAggregatePartyPs.electionType, electionTypeId),
 				eq(electionResultAggregatePartyPs.date, date)
+			)
+		);
+
+	// Also replaced: a run before the postal district was published stored the pair without it.
+	await db
+		.delete(electionPsPostalMapping)
+		.where(
+			and(
+				eq(electionPsPostalMapping.rs, STUTTGART_RS),
+				eq(electionPsPostalMapping.electionType, electionTypeId),
+				eq(electionPsPostalMapping.date, date)
 			)
 		);
 
