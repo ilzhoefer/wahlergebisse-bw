@@ -1,8 +1,11 @@
 -- Crawls stored these rows again each time, because a null never equalled another null.
-DELETE FROM "election_vote_district_mapping" a USING "election_vote_district_mapping" b
-WHERE a."id" < b."id" AND a."rs" IS NOT DISTINCT FROM b."rs"
-	AND a."election_type" IS NOT DISTINCT FROM b."election_type" AND a."date" IS NOT DISTINCT FROM b."date"
-	AND a."ps_id" IS NOT DISTINCT FROM b."ps_id" AND a."district_id" IS NOT DISTINCT FROM b."district_id";--> statement-breakpoint
+DELETE FROM "election_vote_district_mapping" WHERE "id" IN (
+	SELECT "id" FROM (
+		SELECT "id", row_number() OVER (
+			PARTITION BY "rs", "election_type", "date", "ps_id", "district_id" ORDER BY "id" DESC
+		) AS n FROM "election_vote_district_mapping"
+	) numbered WHERE n > 1
+);--> statement-breakpoint
 DELETE FROM "election_elected_candidates" a USING "election_elected_candidates" b
 WHERE a."id" < b."id" AND a."rs" = b."rs" AND a."election_type" = b."election_type" AND a."date" = b."date"
 	AND a."election_id" = b."election_id" AND a."party_id" IS NOT DISTINCT FROM b."party_id"
