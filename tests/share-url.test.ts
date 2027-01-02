@@ -62,6 +62,26 @@ test('share-url', async () => {
 		'wahl=2&modus=briefwahl&partei=SPD'
 	);
 	assert.equal(readShareParams(new URLSearchParams('modus=briefwahl')).modus, 'Briefwahl');
+	// What is open besides the focused region: further regions, a list's candidates, the small lists.
+	const open = {
+		wahl: 6,
+		gebiet: 81150000000,
+		offen: [81175005026, 82000000000],
+		liste: 'Volt/ÖDP',
+		sonstige: true
+	} as const;
+	assert.deepEqual(
+		readShareParams(new URLSearchParams(writeShareParams({ ...open, offen: [...open.offen] }))),
+		open
+	);
+	assert.equal(writeShareParams({ wahl: 6, offen: [] }), 'wahl=6');
+	assert.deepEqual(
+		readShareParams(new URLSearchParams('offen=abc-123-82000000000-')).offen,
+		[82000000000]
+	);
+	// The place shown next to the Wahlkreise.
+	const wahlkreise = { ebene: 'Wahlkreis', gebiet: 81150003003, wk: '260' } as const;
+	assert.deepEqual(readShareParams(new URLSearchParams(writeShareParams(wahlkreise))), wahlkreise);
 	// Embed mode.
 	assert.equal(writeShareParams({ wahl: 2, embed: true }), 'wahl=2&embed=1');
 	assert.equal(readShareParams(new URLSearchParams('embed=1')).embed, true);
@@ -70,7 +90,7 @@ test('share-url', async () => {
 	assert.deepEqual(
 		readShareParams(
 			new URLSearchParams(
-				'wahl=abc&datum=2025&vergleich=2021&stimme=x&modus=foo&ebene=Land&gebiet=123&wb=x&wk=a'
+				'wahl=abc&datum=2025&vergleich=2021&stimme=x&modus=foo&ebene=Land&gebiet=123&wb=x&wk=a&offen=1&sonstige=0'
 			)
 		),
 		{}

@@ -12,7 +12,10 @@ import * as m from '#lib/paraglide/messages.js';
 export function sumBreakdowns(list: RegionBreakdown[]): RegionBreakdown {
 	let eligibleSum = 0;
 	let votersWeighted = 0;
-	const partyTotals = new Map<string, { color: string | null; voteCount: number }>();
+	const partyTotals = new Map<
+		string,
+		{ color: string | null; voteCount: number; families?: number[] }
+	>();
 	for (const b of list) {
 		if (b.eligible != null) {
 			eligibleSum += b.eligible;
@@ -20,7 +23,11 @@ export function sumBreakdowns(list: RegionBreakdown[]): RegionBreakdown {
 		}
 		for (const r of b.rows) {
 			if (!r.partyName) continue;
-			const cur = partyTotals.get(r.partyName) ?? { color: r.color, voteCount: 0 };
+			const cur = partyTotals.get(r.partyName) ?? {
+				color: r.color,
+				voteCount: 0,
+				families: r.families
+			};
 			cur.voteCount += r.voteCount ?? 0;
 			if (!cur.color) cur.color = r.color;
 			partyTotals.set(r.partyName, cur);
@@ -29,6 +36,7 @@ export function sumBreakdowns(list: RegionBreakdown[]): RegionBreakdown {
 	const totalVotes = Array.from(partyTotals.values()).reduce((s, p) => s + p.voteCount, 0);
 	const rows = Array.from(partyTotals, ([partyName, p]) => ({
 		partyName,
+		families: p.families,
 		color: p.color,
 		voteCount: p.voteCount,
 		votePercent: totalVotes > 0 ? (p.voteCount / totalVotes) * 100 : null,
@@ -59,6 +67,57 @@ export function fmtVoteDiff(v: number | null | undefined): string {
 	return v == null ? '–' : (v > 0 ? '+' : '') + fmtNum(v);
 }
 
+type Row = RegionBreakdown['rows'][number];
+
+/** Local voter groups and everything else without a family of its own (see partyFamily.ts): these lists
+ * share a family, but are not the same party. */
+const CATCH_ALL_FAMILIES = [90, 91];
+
+/** Votes and share of several rows together, null without any. */
+export function sumRows(rows: Row[]) {
+	const sum = (values: (number | null)[]) =>
+		values.reduce((s: number | null, v) => (v === null ? s : (s ?? 0) + v), null);
+	return {
+		votePercent: sum(rows.map((r) => r.votePercent)),
+		voteCount: sum(rows.map((r) => r.voteCount))
+	};
+}
+
+/** One party's result as the map colours it: everything that counts for its family, which a single
+ * Gemeinde lists under other names ("Volt/ÖDP", each local voter group). By name while the family
+ * isn't known yet. */
+export function partyRow(
+	b: RegionBreakdown | null | undefined,
+	name: string,
+	family: number | undefined
+): Row | undefined {
+	const rows = (b?.rows ?? []).filter((r) =>
+		family === undefined ? r.partyName === name : r.families?.includes(family)
+	);
+	return rows.length > 1
+		? { ...rows[0], ...sumRows(rows), partyName: name, seats: null, candidate: null }
+		: rows[0];
+}
+
+/** What a row's party had in another election: the list of the same name, else those of its families
+ * ("Volt" then, "Volt/ÖDP" now). */
+export function counterparts(b: RegionBreakdown | null | undefined, row: Row): Row[] {
+	const rows = b?.rows ?? [];
+	const sameName = rows.filter((r) => r.partyName === row.partyName);
+	if (sameName.length > 0) return sameName;
+	return rows.filter((r) =>
+		r.families?.some((f) => !CATCH_ALL_FAMILIES.includes(f) && row.families?.includes(f))
+	);
+}
+
+/** Whether two winners are the same party, also where one of them ran on a joint list. */
+export function isSameParty(
+	a: { partyName?: string | null; families?: number[] | null },
+	b: { partyName?: string | null; families?: number[] | null }
+): boolean {
+	return a.partyName === b.partyName || !!a.families?.some((f) => b.families?.includes(f));
+}
+
 /** Strongest (rank 0) or second-strongest (rank 1) party of a breakdown — rows are sorted by share. */
 export function rankedRow(b: RegionBreakdown | null | undefined, rank: number) {
 	return b?.rows[rank]?.votePercent != null ? b.rows[rank] : undefined;
@@ -79,11 +138,8 @@ export function fmtNum(v: number | null | undefined): string {
 /** "CDU / Dr. Max Mustermann" — Erststimmen, where only one candidate of the party ran in the
  * area (the server sets `candidate` only then). */
 export function withCandidate(r: RegionBreakdown['rows'][number]): string {
-	if (!r.candidate) return r.partyName ?? '';
-	// Bundestag/Landtag "Sonstige" holds only independents (every party has its own family), so a
-	// single person there ran without a party.
-	const party = r.partyName === 'Sonstige' ? m.map_independent_candidate() : r.partyName;
-	return `${party ?? ''} / ${r.candidate}`;
+	// "Sonstige" stays as it is: who is in there may be an independent or stand for a small party.
+	return r.candidate ? `${r.partyName ?? ''} / ${r.candidate}` : (r.partyName ?? '');
 }
 
 /** `absolute`: vote counts instead of shares (left panel's "Stimmen" setting; the hover card keeps
@@ -113,8 +169,7 @@ export function toRows(
 
 /** The one row for the party currently driving the Hochburg colouring — a top-5-by-share list isn't
  * the point in this mode, the selected party's own number here is. */
-export function toSingleRow(b: RegionBreakdown, partyName: string, absolute = false) {
-	const row = b.rows.find((r) => r.partyName === partyName);
+export function toSingleRow(row: Row | undefined, absolute = false) {
 	if (!row) return [];
 	return [
 		{
