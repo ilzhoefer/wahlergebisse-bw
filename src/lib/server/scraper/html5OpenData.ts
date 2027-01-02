@@ -450,8 +450,8 @@ async function ownStations(
 		const districtId = left.length === 1 ? left[0] : undefined;
 		if (wahlkreisOf.size > 0) {
 			if (districtId === undefined) {
-				// A station without a Wahlkreis would drop into updateAggregateDistrict's Stuttgart
-				// guess — rather keep the whole-Gemeinde assignment.
+				// updateAggregateDistrict leaves out a station without a Wahlkreis — rather keep the
+				// whole-Gemeinde assignment.
 				log(
 					`${label}: Wahlkreis nicht für alle Wahlbezirke bestimmbar, keine Zuordnung je Bezirk`,
 					undefined,
@@ -736,7 +736,7 @@ async function knownLongNames(db: Db, date: string, electionTypeId: number) {
  * Wahlkreis rows, so updateAggregateDistrict would put all their votes into one. Their html5 export
  * still lists each Wahlkreis's stations ("Bezirke (Wahlkreis: NN)"), by the same number the JSON API
  * names them with ("011.11") — written as per-station rows, but only where every station matches
- * (a station left without one would fall into updateAggregateDistrict's Stuttgart guess).
+ * (updateAggregateDistrict leaves out a station without one).
  */
 export async function mapJsonStationsToWahlkreise(
 	db: Db,

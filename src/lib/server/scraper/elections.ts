@@ -16,6 +16,7 @@ import {
 	DEFAULT_PARALLEL,
 	type Logger
 } from './client';
+import { OPEN_DATA_PS_ID } from './openDataStation';
 
 type Db = typeof DbType;
 
@@ -58,10 +59,12 @@ export interface ElectionIdRow {
 	resultId: string | null;
 }
 
-/** Port of get_election_ids. */
+/** Port of get_election_ids. Null if there is no termin.json; entries that don't name an election and its
+ * votes (or a file without any entries) are left out with a warning instead of ending the crawl. */
 export async function getElectionIds(
 	ags: number,
-	isoDate: string
+	isoDate: string,
+	log: Logger
 ): Promise<ElectionIdRow[] | null> {
 	const dateStr = formatDateForUrl(isoDate);
 	const agsStr = padAgs(ags);
@@ -71,7 +74,17 @@ export async function getElectionIds(
 		fallbackOnNotOk
 	);
 	if (!content) return null;
-	return content.wahleintraege.map((w) => ({
+	const entries = Array.isArray(content.wahleintraege) ? content.wahleintraege : [];
+	const usable = entries.filter(
+		(w) => Number.isInteger(w?.wahl?.id) && Number.isInteger(w.stimmentyp?.id)
+	);
+	if (usable.length === 0 || usable.length < entries.length)
+		log(
+			`${agsStr}: termin.json vom ${isoDate} enthält unlesbare oder keine Wahleinträge, überspringe diese`,
+			undefined,
+			'warn'
+		);
+	return usable.map((w) => ({
 		electionId: w.wahl.id,
 		title: w.wahl.titel,
 		votetypeId: w.stimmentyp.id,
@@ -79,6 +92,11 @@ export async function getElectionIds(
 		resultId: w.gebiet_link?.id ?? null
 	}));
 }
+
+/** Whether an `elections` row has real Wahlbezirke, not only the one the Kreis import makes up. */
+const hasOwnStations = sql`EXISTS (SELECT 1 FROM ${pollingStations} p
+	WHERE p.rs = ${elections.rs} AND p.election_id = ${elections.electionId}
+		AND p.ps_id <> ${OPEN_DATA_PS_ID})`;
 
 /**
  * Port of update_election_dates. Discovers election dates + IDs for every city and inserts into
@@ -89,7 +107,9 @@ export async function getElectionIds(
  *
  * Deviation from the R original: when crawling a single known `onlyDate`, a city that already has an
  * `elections` row for that date has nothing left to discover here, so its termine API call is skipped
- * entirely. The R script (and the standalone "Termine aktualisieren" full-discovery call, which passes
+ * entirely — unless one of them still has no result id: listed before its results were linked, or known
+ * only from its Landkreis's open data. (Gemeinden imported from the html5 export, recognisable by their
+ * stations, never get one and aren't asked again.) The R script (and the standalone "Termine aktualisieren" full-discovery call, which passes
  * no `onlyDate`) always re-fetches every city — appropriate there since it's actively looking for dates
  * it doesn't know about yet, but wasteful for a repeat crawl of an already-recorded date.
  *
@@ -108,9 +128,11 @@ export async function updateElectionDates(
 	let alreadyRecorded: Set<number> | null = null;
 	if (onlyDate) {
 		const rows = await db
-			.selectDistinct({ rs: elections.rs })
+			.select({ rs: elections.rs })
 			.from(elections)
-			.where(eq(elections.date, onlyDate));
+			.where(eq(elections.date, onlyDate))
+			.groupBy(elections.rs)
+			.having(sql`bool_and(${elections.resultId} IS NOT NULL OR ${hasOwnStations})`);
 		alreadyRecorded = new Set(rows.map((r) => r.rs));
 	}
 
@@ -153,7 +175,7 @@ export async function updateElectionDates(
 		if (onlyDate) dates = dates.filter((d) => d === onlyDate);
 
 		for (const date of dates) {
-			const rows = await getElectionIds(city.ags, date);
+			const rows = await getElectionIds(city.ags, date, log);
 			if (!rows || rows.length === 0) continue;
 
 			const byElectionId = new Map<number, ElectionIdRow>();
@@ -170,14 +192,13 @@ export async function updateElectionDates(
 						resultId: row.resultId
 					})
 					// Fill in a result id first seen on a later run (e.g. found before the results were
-					// linked) — but only while nothing was imported: a null result_id on a row that has
-					// stations marks it as imported from open data (see importHtml5OpenData).
+					// linked) — but not where the Gemeinde's stations were imported: a null result_id on
+					// such a row marks it as coming from the html5 export (see importHtml5OpenData).
 					.onConflictDoUpdate({
 						target: [elections.electionId, elections.rs],
 						set: { resultId: row.resultId },
 						setWhere: sql`${elections.resultId} IS NULL AND ${row.resultId}::text IS NOT NULL
-							AND NOT EXISTS (SELECT 1 FROM ${pollingStations} p
-								WHERE p.rs = ${elections.rs} AND p.election_id = ${elections.electionId})`
+							AND NOT ${hasOwnStations}`
 					});
 			}
 			for (const row of rows) {
