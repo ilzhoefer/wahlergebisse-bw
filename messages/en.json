@@ -146,6 +146,7 @@
 	"admin_login_submit": "Log in",
 	"admin_login_error_wrong_password": "Wrong password",
 	"admin_login_error_too_many_attempts": "Too many failed attempts. Please try again in 15 minutes.",
+	"admin_login_error_busy": "Too many login attempts at the moment. Please try again shortly.",
 
 	"admin_title": "Admin",
 	"admin_logout": "Log out",
