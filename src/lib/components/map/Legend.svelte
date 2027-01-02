@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { diffGradientCss, partyGradientCss } from '#lib/map/colors.ts';
+	import { diffGradientCss, partyGradientCss, turnoutGradientCss } from '#lib/map/colors.ts';
 
 	interface PartyEntry {
 		name: string;
@@ -63,7 +63,7 @@
 	{:else if mode === 'turnout'}
 		<div>
 			<div class="gradient-wrap">
-				<div class="gradient" style="background: linear-gradient(to right, #f7fbff, #08306b)"></div>
+				<div class="gradient" style="background: {turnoutGradientCss}"></div>
 				{#if markerPercent !== null}
 					<div class="marker" style="left: {markerPercent}%"></div>
 				{/if}

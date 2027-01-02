@@ -226,7 +226,7 @@ deployment:
    and Statistisches Landesamt imports.
 4. Behind a reverse proxy, set adapter-node's `ORIGIN` to the public URL (link previews, `sitemap.xml`;
    if it doesn't match the address in the browser, the login and the export form answer 403) and
-   `ADDRESS_HEADER` (the admin login's per-IP lockout).
+   `ADDRESS_HEADER` (the admin login's lockout per address).
 
 Operating notes:
 
@@ -243,7 +243,8 @@ Operating notes:
   `/daten/export` 10 then 1/minute, `/api/kandidaten` 30 then 1/s. They need the real client IP:
   behind a reverse proxy set `ADDRESS_HEADER` (e.g. `X-Forwarded-For`, plus `XFF_DEPTH` for more
   than one proxy). Requests from private addresses, which is what the proxy looks like without it,
-  are never limited, so a missing `ADDRESS_HEADER` can't throttle all visitors together.
+  are never limited, so a missing `ADDRESS_HEADER` can't throttle all visitors together. IPv6
+  addresses count per /64 network, here and for the login.
 
 A database crawled before the candidate pages existed needs two one-off backfills:
 `bun run scripts/build-candidates.ts` (per-candidate table for Gemeinderat/Kreistag) and

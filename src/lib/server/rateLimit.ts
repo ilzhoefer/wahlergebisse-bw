@@ -1,3 +1,5 @@
+import { isIPv4, isIPv6 } from 'node:net';
+
 /**
  * Per-client rate limits for the public endpoints that cost database time (hooks.server.ts).
  * Token buckets: each client may burst up to `capacity` requests, refilled at `perSecond`.
@@ -44,6 +46,29 @@ export function createLimiter(capacity: number, perSecond: number): Limiter {
 			return buckets.size;
 		}
 	};
+}
+
+/**
+ * What one visitor can choose addresses from, as the key for per-client limits: the address itself for
+ * IPv4, the /64 network for IPv6, where every connection gets at least 2^64 addresses.
+ */
+export function clientNetwork(ip: string): string {
+	const address = ip.split('%')[0].toLowerCase();
+	const v4 = address.startsWith('::ffff:') ? address.slice(7) : address;
+	if (isIPv4(v4)) return v4;
+	if (!isIPv6(address)) return ip;
+	const [head, tail] = address.split('::');
+	const groups = head ? head.split(':') : [];
+	if (tail !== undefined) {
+		// An IPv4 address at the end stands for two groups.
+		const after = tail ? tail.split(':').length + (tail.includes('.') ? 1 : 0) : 0;
+		const zeros = 8 - groups.length - after;
+		groups.push(...Array<string>(zeros).fill('0'), ...tail.split(':'));
+	}
+	return `${groups
+		.slice(0, 4)
+		.map((g) => parseInt(g, 16).toString(16))
+		.join(':')}::/64`;
 }
 
 /**
