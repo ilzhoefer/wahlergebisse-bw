@@ -6,7 +6,7 @@
 import { and, desc, eq } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import { crawlRun, crawlSchedule } from '#lib/server/db/schema.ts';
-import { startCrawl } from '#lib/server/crawl-runner/index.ts';
+import { getCurrentState, startCrawl } from '#lib/server/crawl-runner/index.ts';
 import { isAnyTaskRunning } from '#lib/server/task-lock.ts';
 
 const TICK_MS = 60_000;
@@ -22,8 +22,9 @@ export async function getSchedule() {
 export async function nextScheduledRun(now = new Date()): Promise<Date | null> {
 	const s = await getSchedule();
 	if (!s?.active || now > s.endsAt) return null;
-	const [last] = await db
+	const [stored] = await db
 		.select({
+			id: crawlRun.id,
 			status: crawlRun.status,
 			startedAt: crawlRun.startedAt,
 			finishedAt: crawlRun.finishedAt
@@ -32,6 +33,12 @@ export async function nextScheduledRun(now = new Date()): Promise<Date | null> {
 		.where(and(eq(crawlRun.electionType, s.electionType), eq(crawlRun.date, s.date)))
 		.orderBy(desc(crawlRun.id))
 		.limit(1);
+	// This process's own run may have ended without its end reaching the database (see crawl-runner).
+	const own = getCurrentState();
+	const last =
+		stored?.status === 'running' && own?.runId === stored.id && own.finishedAt
+			? { ...stored, status: own.status, finishedAt: new Date(own.finishedAt) }
+			: stored;
 	// ponytail: the DB 'running' check is only a guard against a second server process; two
 	// processes ticking in the same second could both start. Use a Postgres advisory lock if this ever
 	// runs as more than one instance.

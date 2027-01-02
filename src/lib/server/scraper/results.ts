@@ -1,4 +1,4 @@
-import { and, eq, isNotNull, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import type { db as DbType } from '#lib/server/db/index.ts';
 import {
 	elections,
@@ -6,7 +6,8 @@ import {
 	pollingStations,
 	electionResult,
 	electionResultPs,
-	electionParty
+	electionParty,
+	electionPartyFamily
 } from '#lib/server/db/schema.ts';
 import {
 	BASE,
@@ -19,10 +20,16 @@ import {
 	DEFAULT_PARALLEL,
 	type Logger
 } from './client';
+import { OPEN_DATA_PS_ID } from './openDataStation';
+import { ownElections } from './ownElections';
+import { deleteElection } from './resetElectionData';
+import { inTransaction } from './transaction';
 
 type Db = typeof DbType;
 
 const STUTTGART_RS = 81110000000;
+/** The `statusString` of a station whose result is in. */
+const REPORTED = 'eingegangen';
 
 interface ErgebnisInfoRow {
 	label: { labelKurz: string };
@@ -45,7 +52,7 @@ interface ErgebnisGrafikBalken {
 
 interface ErgebnisResponse {
 	Komponente: {
-		info: { tabelle: { zeilen: ErgebnisInfoRow[] } };
+		info?: { tabelle?: { zeilen?: ErgebnisInfoRow[] } };
 		tabelle: { zeilen: ErgebnisRow[] };
 		grafik?: { balken?: ErgebnisGrafikBalken[]; sonstigeBalken?: ErgebnisGrafikBalken[] };
 	};
@@ -114,11 +121,9 @@ export async function getResultsSinglePs(
 		date: string;
 		votetypeId: number;
 		rs: number;
-		includeParty: boolean;
 	}
 ): Promise<
-	| { error: string }
-	| { results: ResultRow[]; resultsParty: PartyRow[] | null; metadata: ResultMetadata }
+	{ error: string } | { results: ResultRow[]; resultsParty: PartyRow[]; metadata: ResultMetadata }
 > {
 	const dateStr = formatDateForUrl(params.date);
 	const agsStr = padAgs(params.ags);
@@ -130,11 +135,11 @@ export async function getResultsSinglePs(
 	);
 
 	const resultsRows = content?.Komponente?.tabelle?.zeilen;
-	if (!resultsRows) {
+	const infoRows = content?.Komponente?.info?.tabelle?.zeilen;
+	if (!Array.isArray(resultsRows) || !Array.isArray(infoRows)) {
 		return { error: `Ergebnisse für Wahlbezirk ${params.psId} nicht verfügbar, überspringe` };
 	}
 
-	const infoRows = content.Komponente.info.tabelle.zeilen;
 	const indexEligible = getIndex(infoRows, ['Wahlberechtigte']);
 	const indexVoters = getIndex(infoRows, ['Wähler/-innen', 'Wähler/innen']);
 	const indexInvalid = getIndex(infoRows, ['ungültige Stimmen', 'ungültige Stimmzettel']);
@@ -172,29 +177,24 @@ export async function getResultsSinglePs(
 			);
 	}
 
-	let partyData: ErgebnisGrafikBalken[] = [];
-	let resultsParty: PartyRow[] | null = null;
-	if (params.includeParty) {
-		const balken = content.Komponente.grafik?.balken ?? [];
-		const sonstige = content.Komponente.grafik?.sonstigeBalken ?? [];
-		partyData = [...balken, ...sonstige];
-		resultsParty = [];
-	}
+	const partyData = [
+		...(content!.Komponente.grafik?.balken ?? []),
+		...(content!.Komponente.grafik?.sonstigeBalken ?? [])
+	];
+	const resultsParty: PartyRow[] = [];
 
 	const results: ResultRow[] = [];
 	resultsRows.forEach((row, i) => {
 		// party_id is literally the 1-based loop index over this call's result rows, not a stable ID.
 		const partyId = i + 1;
 
-		if (resultsParty) {
-			const match = partyData.find((p) => p.bezeichnung === row.label.labelKurz);
-			resultsParty.push({
-				partyId,
-				name: row.label.labelKurz,
-				color: row.color ?? null,
-				nameLong: match?.bezeichnungAusfuehrlich ?? null
-			});
-		}
+		const match = partyData.find((p) => p.bezeichnung === row.label.labelKurz);
+		resultsParty.push({
+			partyId,
+			name: row.label.labelKurz,
+			color: row.color ?? null,
+			nameLong: match?.bezeichnungAusfuehrlich ?? null
+		});
 
 		if (!row.sub_zeilen) {
 			// No candidate list under this row — for personalized elections the party's own label is the candidate.
@@ -220,9 +220,16 @@ export async function getResultsSinglePs(
 }
 
 /**
- * Port of `get_results_city`. Stuttgart's Bundestag election (`electionTypeId === 2`) is the only case
- * where party composition can differ per polling station (multiple Wahlkreise) — everywhere else,
- * party data is only fetched once per city, on its first polling station, and stored without a `psId`.
+ * Port of `get_results_city`. A party's name is stored once per city, from the first station that has it,
+ * with that station's `psId` only for Stuttgart's Bundestag election (`electionTypeId === 2`), whose
+ * parties differ per polling station (multiple Wahlkreise).
+ *
+ * Fetched are the stations not done yet, so that the runs of an election night only ask for what is
+ * new. Done is a station with figures whose counting status (`statusString` in the overview) is still
+ * the one it had when they were fetched: interim figures come with another status than the final ones,
+ * whatever the two are called. Without any figures a station isn't stored at all, unless its status
+ * says that is its result. A figure komm.one corrects without touching the status, and interim figures
+ * stored before the status was kept, need a full run.
  *
  * `parallel` cities are processed concurrently (see `runWithConcurrency`); see `updateElectionDates`
  * for why progress ticks use a shared "started so far" counter rather than the cityList array position.
@@ -238,6 +245,7 @@ export async function getResultsCity(
 	log: Logger,
 	parallel = DEFAULT_PARALLEL
 ) {
+	const electionsByRs = await ownElections(db, date, electionTypeId);
 	let started = 0;
 	let completed = 0;
 	await runWithConcurrency(
@@ -258,21 +266,8 @@ export async function getResultsCity(
 				cityStatus: 'in_progress'
 			});
 
-			const [relevantElection] = await db
-				.select({ electionId: elections.electionId })
-				.from(elections)
-				.where(
-					and(
-						eq(elections.rs, city.rs),
-						eq(elections.date, date),
-						eq(elections.electionType, electionTypeId),
-						// No result_id: not from the JSON API but the html5/Kreis open-data imports, whose
-						// data the JSON endpoints lack or only partly have (no postal districts).
-						isNotNull(elections.resultId)
-					)
-				);
-
-			if (!relevantElection) {
+			const own = electionsByRs.get(city.rs) ?? [];
+			if (own.length === 0) {
 				log(
 					`${cityLabel}: keine passende Wahl gefunden, überspringe`,
 					{
@@ -288,167 +283,23 @@ export async function getResultsCity(
 				return;
 			}
 
-			const relevantVotetypes = await db
-				.select()
-				.from(electionsVotetypes)
-				.where(
-					and(
-						eq(electionsVotetypes.rs, city.rs),
-						eq(electionsVotetypes.electionId, relevantElection.electionId)
-					)
+			let fetched = 0;
+			for (const { electionId } of own)
+				fetched += await getResultsElection(
+					db,
+					{ city, cityLabel, electionId, electionTypeId, date, skipProcessed, slot },
+					log
 				);
-
-			const relevantPs = await db
-				.select()
-				.from(pollingStations)
-				.where(
-					and(
-						eq(pollingStations.rs, city.rs),
-						eq(pollingStations.date, date),
-						eq(pollingStations.electionId, relevantElection.electionId)
-					)
-				);
-
-			if (skipProcessed) {
-				const [{ count }] = await db
-					.select({ count: sql<number>`count(*)::int` })
-					.from(electionResultPs)
-					.where(
-						and(
-							eq(electionResultPs.rs, city.rs),
-							eq(electionResultPs.electionId, relevantElection.electionId)
-						)
-					);
-				if (count === relevantPs.length * relevantVotetypes.length) {
-					log(`${cityLabel}: bereits vollständig verarbeitet, überspringe`, {
-						level: 'city',
-						index: ++completed,
-						total: cityList.length,
-						label: cityLabel,
-						rs: city.rs,
-						cityStatus: 'skipped'
-					});
-					return;
-				}
-			}
-
-			const tickEvery = progressEvery(relevantPs.length);
-			for (const [j, ps] of relevantPs.entries()) {
-				// A single city (e.g. Stuttgart) can have hundreds of polling stations, each requiring its own
-				// HTTP request — without this, the admin UI's progress log would show nothing but the initial
-				// "Ergebnisse abrufen" line for however long that takes. The periodic text line is still
-				// skipped for single-station cities (no value there), but the tick itself always fires, tagged
-				// with `slot` so every active worker's bar stays in the same spot (see pollingStations.ts).
-				if (relevantPs.length > 1 && j > 0 && j % 25 === 0) {
-					log(`${cityLabel}: Wahlbezirk ${j}/${relevantPs.length} verarbeitet`);
-				}
-				if (j % tickEvery === 0 || j === relevantPs.length - 1) {
-					log('', {
-						level: 'station',
-						index: j + 1,
-						total: relevantPs.length,
-						label: `${cityLabel}: Wahlbezirk ${j + 1}/${relevantPs.length}`,
-						rs: city.rs,
-						slot
-					});
-				}
-				for (const votetype of relevantVotetypes) {
-					if (skipProcessed) {
-						const [existing] = await db
-							.select({ id: electionResultPs.id })
-							.from(electionResultPs)
-							.where(
-								and(
-									eq(electionResultPs.rs, city.rs),
-									eq(electionResultPs.electionId, relevantElection.electionId),
-									eq(electionResultPs.psId, ps.psId),
-									eq(electionResultPs.votetypeId, votetype.votetypeId)
-								)
-							);
-						if (existing) continue;
-					}
-
-					let includeParty: boolean;
-					let includePs: boolean;
-					if (electionTypeId === 2 && city.rs === STUTTGART_RS) {
-						includeParty = true;
-						includePs = true;
-					} else if (j === 0) {
-						includeParty = true;
-						includePs = false;
-					} else {
-						includeParty = false;
-						includePs = false;
-					}
-
-					const result = await getResultsSinglePs(db, {
-						psId: ps.psId,
-						isPostalGuess: ps.isPostal ?? false,
-						ags: city.ags,
-						electionId: relevantElection.electionId,
-						date,
-						votetypeId: votetype.votetypeId,
-						rs: city.rs,
-						includeParty
-					});
-
-					if ('error' in result) {
-						log(result.error, undefined, 'warn');
-						continue;
-					}
-
-					const { results, resultsParty, metadata } = result;
-
-					for (const r of results) {
-						await db
-							.insert(electionResult)
-							.values({
-								rs: city.rs,
-								electionId: relevantElection.electionId,
-								psId: ps.psId,
-								votetypeId: votetype.votetypeId,
-								partyId: r.partyId,
-								voteCount: numToStr(r.voteCount),
-								votePercent: numToStr(r.votePercent),
-								candidateName: r.candidateName
-							})
-							.onConflictDoNothing();
-					}
-
-					await db
-						.insert(electionResultPs)
-						.values({
-							rs: city.rs,
-							electionId: relevantElection.electionId,
-							psId: ps.psId,
-							votetypeId: votetype.votetypeId,
-							votesEligible: numToStr(metadata.votesEligible),
-							voters: numToStr(metadata.voters),
-							invalidBallots: numToStr(metadata.invalidBallots),
-							validBallots: numToStr(metadata.validBallots),
-							votesCast: numToStr(metadata.votesCast),
-							turnout: numToStr(metadata.turnout)
-						})
-						.onConflictDoNothing();
-
-					if (includeParty && resultsParty) {
-						for (const p of resultsParty) {
-							await db
-								.insert(electionParty)
-								.values({
-									rs: city.rs,
-									electionId: relevantElection.electionId,
-									partyId: p.partyId,
-									votetypeId: votetype.votetypeId,
-									psId: includePs ? ps.psId : null,
-									name: p.name,
-									color: p.color,
-									nameLong: p.nameLong
-								})
-								.onConflictDoNothing();
-						}
-					}
-				}
+			if (fetched === 0) {
+				log(`${cityLabel}: bereits vollständig verarbeitet, überspringe`, {
+					level: 'city',
+					index: ++completed,
+					total: cityList.length,
+					label: cityLabel,
+					rs: city.rs,
+					cityStatus: 'skipped'
+				});
+				return;
 			}
 
 			log('', {
@@ -462,6 +313,224 @@ export async function getResultsCity(
 		},
 		(slot) => log('', { level: 'station', index: 0, total: 0, label: '', slot, closed: true })
 	);
+}
+
+/** One election of `getResultsCity`; returns how many results were not done yet. */
+async function getResultsElection(
+	db: Db,
+	params: {
+		city: { rs: number; ags: number };
+		cityLabel: string;
+		electionId: number;
+		electionTypeId: number;
+		date: string;
+		skipProcessed: boolean;
+		slot: number;
+	},
+	log: Logger
+): Promise<number> {
+	const { city, cityLabel, electionId, electionTypeId, date, skipProcessed, slot } = params;
+	const votetypes = await db
+		.select()
+		.from(electionsVotetypes)
+		.where(and(eq(electionsVotetypes.rs, city.rs), eq(electionsVotetypes.electionId, electionId)));
+	const allStations = await db
+		.select()
+		.from(pollingStations)
+		.where(and(eq(pollingStations.rs, city.rs), eq(pollingStations.electionId, electionId)));
+	const stations = allStations.filter((ps) => ps.psId !== OPEN_DATA_PS_ID);
+
+	const key = (psId: number, votetypeId: number) => `${psId}:${votetypeId}`;
+	const stored = new Map(
+		(
+			await db
+				.select()
+				.from(electionResultPs)
+				.where(and(eq(electionResultPs.rs, city.rs), eq(electionResultPs.electionId, electionId)))
+		).map((r) => [key(r.psId, r.votetypeId), r])
+	);
+	const isDone = (ps: (typeof stations)[number], votetypeId: number) => {
+		const row = stored.get(key(ps.psId, votetypeId));
+		if (!skipProcessed || !row) return false;
+		if (row.status !== null && row.status !== ps.status) return false;
+		// votes_eligible = 0: see neutralizeCentralCountPlaceholders.
+		return hasFigures(row) || row.status === REPORTED || Number(row.votesEligible ?? NaN) === 0;
+	};
+	const open = stations
+		.map((ps) => ({ ps, votetypeIds: votetypes.map((v) => v.votetypeId) }))
+		.map(({ ps, votetypeIds }) => ({ ps, votetypeIds: votetypeIds.filter((v) => !isDone(ps, v)) }))
+		.filter(({ votetypeIds }) => votetypeIds.length > 0);
+	if (open.length === 0) return 0;
+
+	const partyKeys = new Set(
+		(
+			await db
+				.select({ partyId: electionParty.partyId, votetypeId: electionParty.votetypeId })
+				.from(electionParty)
+				.where(and(eq(electionParty.rs, city.rs), eq(electionParty.electionId, electionId)))
+		).map((p) => key(p.partyId, p.votetypeId))
+	);
+	const perStation = electionTypeId === 2 && city.rs === STUTTGART_RS;
+	let openDataDropped = false;
+	let waiting = 0;
+
+	const tickEvery = progressEvery(open.length);
+	for (const [j, { ps, votetypeIds }] of open.entries()) {
+		// A single city (e.g. Stuttgart) can have hundreds of polling stations, each requiring its own
+		// HTTP request — without this, the admin UI's progress log would show nothing but the initial
+		// "Ergebnisse abrufen" line for however long that takes. The periodic text line is still
+		// skipped for single-station cities (no value there), but the tick itself always fires, tagged
+		// with `slot` so every active worker's bar stays in the same spot (see pollingStations.ts).
+		if (open.length > 1 && j > 0 && j % 25 === 0) {
+			log(`${cityLabel}: Wahlbezirk ${j}/${open.length} verarbeitet`);
+		}
+		if (j % tickEvery === 0 || j === open.length - 1) {
+			log('', {
+				level: 'station',
+				index: j + 1,
+				total: open.length,
+				label: `${cityLabel}: Wahlbezirk ${j + 1}/${open.length}`,
+				rs: city.rs,
+				slot
+			});
+		}
+		for (const votetypeId of votetypeIds) {
+			const result = await getResultsSinglePs(db, {
+				psId: ps.psId,
+				isPostalGuess: ps.isPostal ?? false,
+				ags: city.ags,
+				electionId,
+				date,
+				votetypeId,
+				rs: city.rs
+			});
+			if ('error' in result) {
+				log(result.error, undefined, 'warn');
+				continue;
+			}
+			const { results, resultsParty, metadata } = result;
+			const reported = hasFigures(metadata) || ps.status === REPORTED;
+			if (!reported) waiting++;
+
+			await inTransaction(db, async (tx) => {
+				const scope = { rs: city.rs, electionId, psId: ps.psId, votetypeId };
+				if (reported && !openDataDropped) {
+					if (await dropOpenDataResult(tx, city.rs, electionId, electionTypeId, date))
+						partyKeys.clear();
+					openDataDropped = true;
+				}
+				for (const table of [electionResult, electionResultPs])
+					await tx
+						.delete(table)
+						.where(
+							and(
+								eq(table.rs, scope.rs),
+								eq(table.electionId, electionId),
+								eq(table.psId, scope.psId),
+								eq(table.votetypeId, votetypeId)
+							)
+						);
+				if (!reported) return;
+				// In one statement: the ids keep the order of the ballot, which updateCandidates relies on.
+				if (results.length > 0)
+					await tx
+						.insert(electionResult)
+						.values(
+							results.map((r) => ({
+								...scope,
+								partyId: r.partyId,
+								voteCount: numToStr(r.voteCount),
+								votePercent: numToStr(r.votePercent),
+								candidateName: r.candidateName
+							}))
+						)
+						.onConflictDoNothing();
+				await tx.insert(electionResultPs).values({
+					...scope,
+					votesEligible: numToStr(metadata.votesEligible),
+					voters: numToStr(metadata.voters),
+					invalidBallots: numToStr(metadata.invalidBallots),
+					validBallots: numToStr(metadata.validBallots),
+					votesCast: numToStr(metadata.votesCast),
+					turnout: numToStr(metadata.turnout),
+					status: ps.status
+				});
+				const newParties = resultsParty.filter((p) => !partyKeys.has(key(p.partyId, votetypeId)));
+				if (newParties.length > 0)
+					await tx
+						.insert(electionParty)
+						.values(newParties.map((p) => ({ ...scope, psId: perStation ? ps.psId : null, ...p })))
+						.onConflictDoNothing();
+				for (const p of newParties) partyKeys.add(key(p.partyId, votetypeId));
+			});
+		}
+	}
+	if (waiting > 0) log(`${cityLabel}: ${waiting} Ergebnisse noch nicht gemeldet`);
+	return open.length;
+}
+
+const hasFigures = (r: {
+	voters: string | number | null;
+	validBallots: string | number | null;
+}): boolean => Number(r.voters ?? 0) > 0 || Number(r.validBallots ?? 0) > 0;
+
+/**
+ * Called with a Gemeinde's first own result: what importKreisOpenData stored for it until then has to
+ * go, or its votes would count twice — and the parties, whose numbers mean something else there. That
+ * may be filed under the Landkreis's election id instead of the Gemeinde's. Returns whether it was
+ * under `electionId` itself.
+ */
+async function dropOpenDataResult(
+	tx: Db,
+	rs: number,
+	electionId: number,
+	electionTypeId: number,
+	date: string
+): Promise<boolean> {
+	const imported = await tx
+		.select({ electionId: elections.electionId })
+		.from(elections)
+		.innerJoin(
+			pollingStations,
+			and(
+				eq(pollingStations.rs, elections.rs),
+				eq(pollingStations.electionId, elections.electionId)
+			)
+		)
+		.where(
+			and(
+				eq(elections.rs, rs),
+				eq(elections.date, date),
+				eq(elections.electionType, electionTypeId),
+				eq(pollingStations.psId, OPEN_DATA_PS_ID)
+			)
+		);
+	let same = false;
+	for (const e of imported) {
+		if (e.electionId === electionId) {
+			same = true;
+			for (const table of [electionPartyFamily, electionResult, electionResultPs, electionParty])
+				await tx.execute(
+					sql`DELETE FROM ${table} WHERE rs = ${rs} AND election_id = ${electionId}`
+				);
+			await tx
+				.delete(pollingStations)
+				.where(
+					and(
+						eq(pollingStations.rs, rs),
+						eq(pollingStations.electionId, electionId),
+						eq(pollingStations.psId, OPEN_DATA_PS_ID)
+					)
+				);
+		} else {
+			await deleteElection(tx, rs, e.electionId);
+			for (const table of [electionsVotetypes, elections])
+				await tx.execute(
+					sql`DELETE FROM ${table} WHERE rs = ${rs} AND election_id = ${e.electionId}`
+				);
+		}
+	}
+	return same;
 }
 
 /**
@@ -508,7 +577,11 @@ export async function neutralizeCentralCountPlaceholders(
  * the party their own label ("Nachname, Partei") names, adding an `election_party` row for a party
  * that is only on the other ballot. Labels without ", " (party-only open-data imports) are left alone.
  */
-export async function unifyPartyIds(db: Db, date: string, electionTypeId: number, log: Logger) {
+export function unifyPartyIds(db: Db, date: string, electionTypeId: number, log: Logger) {
+	return inTransaction(db, (tx) => renumberParties(tx, date, electionTypeId, log));
+}
+
+async function renumberParties(db: Db, date: string, electionTypeId: number, log: Logger) {
 	const scope = sql`
 		FROM ${electionResult} r
 		JOIN ${elections} e ON e.election_id = r.election_id AND e.rs = r.rs

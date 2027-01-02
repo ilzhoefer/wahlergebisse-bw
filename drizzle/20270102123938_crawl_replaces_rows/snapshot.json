@@ -1,0 +1,161 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "c4615a15-237c-4387-b38c-804954acd199",
+  "prevIds": [
+    "e53d81c7-4aa3-45e9-94a2-774bbd7f7867"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "election_result_ps",
+        "status"
+      ],
+      "writes": [
+        "s|col|public.election_result_ps.status",
+        "n|col|public.election_result_ps.status",
+        "e|col|public.election_result_ps.status"
+      ],
+      "reads": [
+        "n|tbl|public.election_result_ps",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "polling_stations",
+        "status"
+      ],
+      "writes": [
+        "s|col|public.polling_stations.status",
+        "n|col|public.polling_stations.status",
+        "e|col|public.polling_stations.status"
+      ],
+      "reads": [
+        "n|tbl|public.polling_stations",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_unique",
+      "statementTarget": [
+        "table",
+        "public",
+        "election_vote_district_mapping"
+      ],
+      "writes": [
+        "s|uq|public.election_vote_district_mapping.unique_election_vote_district_mapping_district",
+        "n|uq|public.election_vote_district_mapping.unique_election_vote_district_mapping_district",
+        "e|uq|public.election_vote_district_mapping.unique_election_vote_district_mapping_district",
+        "n|con|public.election_vote_district_mapping.unique_election_vote_district_mapping_district",
+        "n|rel|public.unique_election_vote_district_mapping_district"
+      ],
+      "reads": [
+        "n|tbl|public.election_vote_district_mapping",
+        "n|sch|public",
+        "n|col|public.election_vote_district_mapping.rs",
+        "n|col|public.election_vote_district_mapping.election_type",
+        "n|col|public.election_vote_district_mapping.date",
+        "n|col|public.election_vote_district_mapping.ps_id",
+        "n|col|public.election_vote_district_mapping.district_id"
+      ]
+    },
+    {
+      "statementType": "alter_unique",
+      "statementTarget": [
+        "table",
+        "public",
+        "election_elected_candidates"
+      ],
+      "writes": [
+        "s|uq|public.election_elected_candidates.unique_election_elected_candidates"
+      ],
+      "reads": [
+        "n|tbl|public.election_elected_candidates",
+        "n|sch|public",
+        "n|col|public.election_elected_candidates.rs",
+        "n|col|public.election_elected_candidates.election_type",
+        "n|col|public.election_elected_candidates.date",
+        "n|col|public.election_elected_candidates.election_id",
+        "n|col|public.election_elected_candidates.party_id",
+        "n|col|public.election_elected_candidates.name",
+        "e|col|public.election_elected_candidates.rs",
+        "e|col|public.election_elected_candidates.election_type",
+        "e|col|public.election_elected_candidates.date",
+        "e|col|public.election_elected_candidates.election_id",
+        "e|col|public.election_elected_candidates.party_id",
+        "e|col|public.election_elected_candidates.name"
+      ],
+      "sharedWrites": [
+        "e|uniqueness|public.election_elected_candidates.date.election_id.election_type.name.party_id.rs"
+      ],
+      "sqlHash": "6d3bb9425b2a868d"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "election_result_ps",
+        "name": "status",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "polling_stations",
+        "name": "status",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "election_vote_district_mapping",
+        "name": "unique_election_vote_district_mapping_district",
+        "nameExplicit": true,
+        "columns": [
+          "rs",
+          "election_type",
+          "date",
+          "ps_id",
+          "district_id"
+        ],
+        "nullsNotDistinct": true,
+        "entityType": "uniques"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "uniques\u0000[\"public\",\"election_elected_candidates\",\"unique_election_elected_candidates\"]",
+      "set": {
+        "nullsNotDistinct": true
+      }
+    }
+  ]
+}

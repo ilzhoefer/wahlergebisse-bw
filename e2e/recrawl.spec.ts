@@ -1,9 +1,35 @@
-import { BUNDESTAG, GEMEINDERAT, OPEN_DATA_GEMEINDE, electionOf } from './support/data.ts';
-import { ADMIN_STATE, KOMM_ONE_URL } from './support/env.ts';
+import postgres from 'postgres';
+import type { APIRequestContext } from '@playwright/test';
+import {
+	ALPHABETICAL_LIST,
+	BOEBLINGEN,
+	BUERGERMEISTER,
+	BUNDESTAG,
+	ELECTIONS,
+	EUROPA,
+	GEMEINDEN,
+	GEMEINDERAT,
+	HERRENBERG,
+	KARLSRUHE,
+	KREISTAG,
+	LEONBERG,
+	OPEN_DATA_GEMEINDE,
+	ORTSCHAFTSRAT,
+	STUTTGART,
+	elected,
+	electionOf,
+	stationResult,
+	totals,
+	type Election,
+	type Gemeinde
+} from './support/data.ts';
+import { ADMIN_STATE, DATABASE_URL, KOMM_ONE_URL } from './support/env.ts';
 import {
 	crawl,
 	expect,
+	kommOneAnswer,
 	kommOneAnswers,
+	kommOneIsDown,
 	openMap,
 	partyRow,
 	pct,
@@ -19,6 +45,46 @@ test.beforeEach(() => test.setTimeout(90_000));
 test.afterEach(async () => {
 	await resetKommOne();
 });
+
+const api = (e: Election, ags: string) =>
+	`/wahltermin-${e.date.replaceAll('-', '')}/${ags}/daten/api`;
+const seatTable = (e: Election, gemeinde: Gemeinde) =>
+	`${api(e, gemeinde.ags)}/wahl_${e.id}/ergebnis_ebene_gesamt_${e.id}_0.json`;
+const resultOf = (e: Election, gemeinde: Gemeinde, station: number, votetype = 0) =>
+	`${api(e, gemeinde.ags)}/wahl_${e.id}/ergebnis_ebene_6_id_${station}_${votetype}.json`;
+const overviewOf = (e: Election, gemeinde: Gemeinde) =>
+	`${api(e, gemeinde.ags)}/wahl_${e.id}/uebersicht_ebene_6_0.json`;
+
+async function query<T extends object>(run: (sql: postgres.Sql) => Promise<unknown>): Promise<T[]> {
+	const sql = postgres(DATABASE_URL, { max: 1, onnotice: () => {} });
+	try {
+		return (await run(sql)) as T[];
+	} finally {
+		await sql.end();
+	}
+}
+
+/** Like `crawl`, for one that is expected to fail; returns the stored error. */
+async function failingCrawl(
+	request: APIRequestContext,
+	e: Election,
+	options: { fullRun?: boolean } = {}
+) {
+	const started = await request.post('/admin/crawl', {
+		data: { date: e.date, electionTypeId: e.type, parallel: 8, ...options }
+	});
+	expect(await started.json()).toEqual({ started: true });
+	const last = async () =>
+		(
+			await query<{ status: string; error: string | null }>(
+				(sql) => sql`SELECT status, error FROM crawl_run ORDER BY id DESC LIMIT 1`
+			)
+		)[0];
+	await expect.poll(async () => (await last()).status, { timeout: 60_000 }).not.toBe('running');
+	const { status, error } = await last();
+	expect(status).toBe('error');
+	return error;
+}
 
 test.describe("a Gemeinde from its Landkreis's open data", () => {
 	const btw = electionOf(BUNDESTAG, '2025-02-23');
@@ -46,10 +112,319 @@ test.describe("a Gemeinde from its Landkreis's open data", () => {
 		await openMap(page, map);
 		await expect(partyRow(page, 'CDU')).toBeVisible();
 	});
+
+	test('gives way to its own result as soon as there is one', async ({ page }) => {
+		const ags = '08115051';
+		const like: Gemeinde = { ...BOEBLINGEN, stations: BOEBLINGEN.stations.slice(0, 2) };
+		const own = { ...like, ags };
+		const ofKreis = stationResult(btw, BOEBLINGEN, BOEBLINGEN.stations[0], 1);
+		const kreisShare = (ofKreis.lists[0].votes / ofKreis.votes) * 100;
+		await kommOneAnswers(`/${ags}/api/termine.json`, { termine: [{ date: '23.02.2025' }] });
+
+		// An answer nobody expects must not end the crawl of all the others.
+		await kommOneAnswers(`${api(btw, ags)}/termin.json`, { hinweis: 'Wartung' });
+		await crawl(page.request, btw);
+
+		// Listed, but nothing counted yet: the Landkreis still has the only figures.
+		await kommOneAnswers(
+			`${api(btw, ags)}/termin.json`,
+			await kommOneAnswer(`${api(btw, BOEBLINGEN.ags)}/termin.json`)
+		);
+		for (const fullRun of [false, true]) {
+			await crawl(page.request, btw, { fullRun });
+			await openMap(page, map);
+			await expect(partyRow(page, 'CDU')).toContainText(pct(kreisShare));
+		}
+
+		const overview = await kommOneAnswer(overviewOf(btw, BOEBLINGEN));
+		overview.tabelle.zeilen = overview.tabelle.zeilen.slice(0, 2);
+		await kommOneAnswers(overviewOf(btw, own), overview);
+		for (const { id } of own.stations)
+			for (const v of [0, 1])
+				await kommOneAnswers(
+					resultOf(btw, own, id, v),
+					await kommOneAnswer(resultOf(btw, BOEBLINGEN, id, v))
+				);
+		await crawl(page.request, btw);
+		await openMap(page, map);
+		const result = totals(btw, [like], 1);
+		for (const list of result.votes.keys())
+			await expect(partyRow(page, list)).toContainText(pct(result.share(list)));
+		// Counted once: the Gemeinde's electorate is that of its own stations.
+		const eligible = like.stations.reduce(
+			(sum, s) => sum + (stationResult(btw, like, s, 1).eligible ?? 0),
+			0
+		);
+		await expect(page.getByText(eligible.toLocaleString('de-DE')).first()).toBeVisible();
+	});
+});
+
+test.describe('the elected', () => {
+	const gr24 = electionOf(GEMEINDERAT, '2024-06-09');
+	const kt24 = electionOf(KREISTAG, '2024-06-09');
+
+	test('are listed once, also on a list that was not on the ballot, and go when replaced', async ({
+		page
+	}) => {
+		const table = await kommOneAnswer(seatTable(gr24, BOEBLINGEN));
+		const rows: string[][] = table.Komponente.sitze.tabelle.zeilen;
+		const [leaves, stays] = [rows[0][1], rows[1][1]];
+		rows[0][0] = rows[1][0] = 'Liste ohne Stimmzettel';
+		await kommOneAnswers(seatTable(gr24, BOEBLINGEN), table);
+		await crawl(page.request, gr24);
+		await crawl(page.request, gr24);
+		const council = page.locator('.council-people').first().locator('..').locator('..');
+		await page.goto(`/gemeinde/${BOEBLINGEN.rs}`);
+		await expect(council.getByText(leaves, { exact: true })).toHaveCount(1);
+		await expect(council.getByText(stays, { exact: true })).toHaveCount(1);
+
+		rows[0][1] = 'Erika Mustermann-Nachgerückt';
+		await kommOneAnswers(seatTable(gr24, BOEBLINGEN), table);
+		await crawl(page.request, gr24);
+		await page.goto(`/gemeinde/${BOEBLINGEN.rs}`);
+		await expect(council.getByText('Erika Mustermann-Nachgerückt')).toHaveCount(1);
+		await expect(council.getByText(leaves, { exact: true })).toHaveCount(0);
+	});
+
+	test('stay while komm.one is down', async ({ page }) => {
+		await crawl(page.request, gr24);
+		await kommOneIsDown();
+		await crawl(page.request, kt24);
+		await crawl(page.request, gr24);
+		const [member] = elected(kt24, [BOEBLINGEN, LEONBERG, HERRENBERG]);
+		await page.goto(`/kandidat/${encodeURIComponent(member.name)}`);
+		await expect(page.getByRole('row').filter({ hasText: 'Kreistagswahl' })).toContainText(
+			'gewählt'
+		);
+		await page.goto(`/gemeinde/${BOEBLINGEN.rs}`);
+		for (const { name } of elected(gr24, [BOEBLINGEN]))
+			await expect(page.locator('.council-people').getByText(name).first()).toBeVisible();
+	});
+});
+
+test('visitors never see half an election while it is crawled again', async ({ page }) => {
+	const gr24 = electionOf(GEMEINDERAT, '2024-06-09');
+	const seats = GEMEINDEN.flatMap((g) => elected(gr24, [g])).filter(
+		(s) => s.list !== ALPHABETICAL_LIST
+	).length;
+	let crawling = true;
+	const seen = new Set<string>();
+	// Read from the tables themselves: the pages keep an answer for some seconds.
+	const look = query(async (sql) => {
+		while (crawling) {
+			const [row] = await sql`SELECT
+				(SELECT count(*)::int FROM election_candidate WHERE election_type = 6
+					AND date = '2024-06-09' AND elected AND NOT list_alphabetical) AS seats,
+				(SELECT count(*)::int FROM election_result_aggregate_meta_region
+					WHERE election_type = 6 AND date = '2024-06-09') AS regions,
+				(SELECT count(*)::int FROM election_result_aggregate_party_region
+					WHERE election_type = 6 AND date = '2024-06-09') AS shares,
+				(SELECT count(*)::int FROM election_party_family f JOIN elections e USING (rs, election_id)
+					WHERE e.election_type = 6 AND e.date = '2024-06-09') AS families`;
+			seen.add(JSON.stringify(row));
+		}
+		return [];
+	});
+	for (let i = 0; i < 3; i++) await crawl(page.request, gr24);
+	crawling = false;
+	await look;
+	expect([...seen]).toHaveLength(1);
+	expect(JSON.parse([...seen][0]).seats).toBe(seats);
+	await page.goto('/listenspringer');
+	await expect(page.locator('.tiles')).toContainText(`von ${seats} Sitzen`);
+});
+
+test('a Bundestagswahl without a list of Wahlkreise only fills those of Stuttgart', async ({
+	page
+}) => {
+	const btw17 = electionOf(BUNDESTAG, '2017-09-24');
+	await crawl(page.request, btw17);
+	const part = (inFirst: boolean): Gemeinde => ({
+		...STUTTGART,
+		// Of these Wahlbezirke only those of Stadtbezirk 005 vote in Stuttgart I.
+		stations: STUTTGART.stations.filter((s) => s.name.startsWith('005') === inFirst)
+	});
+	for (const [wk, gemeinde] of [
+		[258, part(true)],
+		[259, part(false)]
+	] as const) {
+		await openMap(page, `wahl=2&datum=2017-09-24&stimme=z&ebene=Wahlkreis&wk=${wk}`);
+		const result = totals(btw17, [gemeinde], 1);
+		for (const list of ['CDU', 'GRÜNE'])
+			await expect(partyRow(page, list)).toContainText(pct(result.share(list)));
+	}
+	// Karlsruhe's votes are still there where no Wahlkreis is needed.
+	await openMap(page, `wahl=2&datum=2017-09-24&stimme=z&gebiet=${KARLSRUHE.rs}`);
+	await expect(partyRow(page, 'CDU')).toContainText(
+		pct(totals(btw17, [KARLSRUHE], 1).share('CDU'))
+	);
+});
+
+test.describe('several elections of one type on one day', () => {
+	const on = (type: number) => ELECTIONS.filter((e) => e.type === type && e.date === '2022-10-16');
+
+	test('the Ortschaften of a Gemeinde are added up', async ({ page }) => {
+		const ortschaften = on(ORTSCHAFTSRAT);
+		await crawl(page.request, ortschaften[0]);
+		await openMap(page, `wahl=8&datum=2022-10-16&ebene=Gemeinde&gebiet=${HERRENBERG.rs}`);
+		const votes = new Map<string, number>();
+		let [all, eligible, voters] = [0, 0, 0];
+		for (const e of ortschaften)
+			for (const s of HERRENBERG.stations) {
+				const r = stationResult(e, HERRENBERG, s, 0);
+				all += r.votes;
+				eligible += r.eligible ?? 0;
+				voters += r.voters;
+				for (const l of r.lists) votes.set(l.list.name, (votes.get(l.list.name) ?? 0) + l.votes);
+			}
+		expect([...votes.keys()].sort()).toEqual(['CDU', 'Dorfliste', 'Musterliste']);
+		for (const [list, n] of votes)
+			await expect(partyRow(page, list)).toContainText(pct((n / all) * 100));
+		await expect(page.getByText(pct((voters / eligible) * 100)).first()).toBeVisible();
+	});
+
+	test("a mayor's runoff is not added to the first round", async ({ page }) => {
+		const first = on(BUERGERMEISTER).find((e) => !e.title.startsWith('Stichwahl'))!;
+		const map = `wahl=7&datum=2022-10-16&ebene=Gemeinde&gebiet=${HERRENBERG.rs}`;
+		const swapNames = () =>
+			query(
+				(sql) => sql`UPDATE elections e SET election_name = o.election_name FROM elections o
+					WHERE e.election_type = 7 AND e.date = '2022-10-16' AND o.election_type = 7
+						AND o.date = e.date AND o.rs = e.rs AND o.id <> e.id`
+			);
+		await crawl(page.request, first);
+		// As if an earlier crawl had picked the runoff: it has two candidates, the first round three.
+		await swapNames();
+		await crawl(page.request, first);
+		await openMap(page, map);
+		await expect(page.locator('.row')).toHaveCount(2);
+
+		await swapNames();
+		await crawl(page.request, first);
+		await openMap(page, map);
+		const result = totals(first, [HERRENBERG]);
+		for (const name of result.votes.keys())
+			await expect(partyRow(page, name)).toContainText(pct(result.share(name)));
+	});
+});
+
+test('stations counted only later are fetched again', async ({ page }) => {
+	const europa = electionOf(EUROPA, '2024-06-09');
+	const [first, second, third] = BOEBLINGEN.stations;
+	const overview = await kommOneAnswer(overviewOf(europa, BOEBLINGEN));
+	overview.tabelle.zeilen[0].statusString = 'offen';
+	overview.tabelle.zeilen[1].statusString = 'Zwischenstand';
+	await kommOneAnswers(overviewOf(europa, BOEBLINGEN), overview);
+	type Row = { zahl: string };
+	const empty = await kommOneAnswer(resultOf(europa, BOEBLINGEN, first.id));
+	for (const r of empty.Komponente.info.tabelle.zeilen.slice(1) as Row[]) r.zahl = '0';
+	for (const r of empty.Komponente.tabelle.zeilen as Row[]) r.zahl = '0';
+	await kommOneAnswers(resultOf(europa, BOEBLINGEN, first.id), empty);
+	// So far the second has the third's result.
+	await kommOneAnswers(
+		resultOf(europa, BOEBLINGEN, second.id),
+		await kommOneAnswer(resultOf(europa, BOEBLINGEN, third.id))
+	);
+	await crawl(page.request, europa, { fullRun: true });
+	const map = `wahl=1&datum=2024-06-09&ebene=Gemeinde&gebiet=${BOEBLINGEN.rs}`;
+	const share = async (gemeinde: Gemeinde) => {
+		await openMap(page, map);
+		const result = totals(europa, [gemeinde]);
+		for (const list of ['CDU', 'GRÜNE', 'SPD'])
+			await expect(partyRow(page, list)).toContainText(pct(result.share(list)));
+	};
+	await share({
+		...BOEBLINGEN,
+		stations: [third, third, ...BOEBLINGEN.stations.slice(3)]
+	});
+
+	await resetKommOne();
+	await crawl(page.request, europa);
+	await share(BOEBLINGEN);
+});
+
+test('a candidate without a figure does not cost the others theirs', async ({ page }) => {
+	const gr24 = electionOf(GEMEINDERAT, '2024-06-09');
+	let name = '';
+	for (const s of HERRENBERG.stations) {
+		const result = await kommOneAnswer(resultOf(gr24, HERRENBERG, s.id));
+		const person = result.Komponente.tabelle.zeilen[0].sub_zeilen[0];
+		name = person.label.labelKurz;
+		person.zahl = '---';
+		await kommOneAnswers(resultOf(gr24, HERRENBERG, s.id), result);
+	}
+	await crawl(page.request, gr24, { fullRun: true });
+	await page.goto(`/kandidat/${encodeURIComponent(name)}`);
+	await expect(page.getByRole('row').filter({ hasText: '09.06.2024' })).toBeVisible();
+
+	await resetKommOne();
+	await crawl(page.request, gr24, { fullRun: true });
+});
+
+test('a full reload deletes nothing while komm.one is down', async ({ page }) => {
+	const btw21 = electionOf(BUNDESTAG, '2021-09-26');
+	await kommOneIsDown();
+	expect(await failingCrawl(page.request, btw21, { fullRun: true })).toContain(
+		'Es wurde nichts gelöscht'
+	);
+	await resetKommOne();
+	await openMap(page, `wahl=2&datum=2021-09-26&stimme=z&gebiet=${BOEBLINGEN.rs}`);
+	await expect(partyRow(page, 'CDU')).toContainText(
+		pct(totals(btw21, [BOEBLINGEN], 1).share('CDU'))
+	);
+	const [{ n }] = await query<{ n: number }>(
+		(
+			sql
+		) => sql`SELECT count(*)::int AS n FROM election_result JOIN elections USING (rs, election_id)
+			WHERE election_type = 2 AND date = '2021-09-26'`
+	);
+	expect(n).toBeGreaterThan(0);
+});
+
+test('the Wahlkreis of a Gemeinde is stored once, however often it is crawled', async ({
+	page
+}) => {
+	const btw21 = electionOf(BUNDESTAG, '2021-09-26');
+	await crawl(page.request, btw21);
+	const [{ n, different }] = await query<{ n: number; different: number }>(
+		(sql) => sql`SELECT count(*)::int AS n, count(DISTINCT (rs, district_id))::int AS different
+			FROM election_vote_district_mapping
+			WHERE election_type = 2 AND date = '2021-09-26' AND ps_id IS NULL`
+	);
+	expect(n).toBeGreaterThan(0);
+	expect(n).toBe(different);
 });
 
 test('crawling a Gemeinderatswahl again still counts the Gemeinden with results as done', async ({
 	page
 }) => {
 	await recrawlOnAdminPage(page, electionOf(GEMEINDERAT, '2024-06-09'), 'Gemeinderatswahl');
+});
+
+// Last: without the fix it takes the app down with it.
+test('the app survives a crawl whose end it cannot store', async ({ page }) => {
+	await query(
+		(sql) => sql`CREATE FUNCTION refuse() RETURNS trigger LANGUAGE plpgsql
+			AS 'BEGIN RAISE EXCEPTION ''disk full''; END'`
+	);
+	await query(
+		(sql) => sql`CREATE TRIGGER refuse BEFORE UPDATE ON crawl_run FOR EACH ROW
+			WHEN (NEW.status <> 'running') EXECUTE FUNCTION refuse()`
+	);
+	try {
+		const e = electionOf(EUROPA, '2024-06-09');
+		await page.request.post('/admin/crawl', {
+			data: { date: e.date, electionTypeId: e.type, parallel: 8 }
+		});
+		await page.goto('/admin');
+		await expect(page.getByText(/disk full|Failed query/).first()).toBeVisible({
+			timeout: 30_000
+		});
+		expect((await page.request.get('/healthz')).ok()).toBe(true);
+	} finally {
+		await query((sql) => sql`DROP FUNCTION refuse CASCADE`);
+		await query((sql) => sql`DELETE FROM crawl_run WHERE status = 'running'`);
+	}
+	// And the next one can start.
+	await crawl(page.request, electionOf(EUROPA, '2024-06-09'));
 });

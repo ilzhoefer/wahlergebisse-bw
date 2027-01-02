@@ -187,7 +187,9 @@ export const pollingStations = pgTable(
 			.references(() => cities.rs),
 		date: date('date', { mode: 'string' }),
 		isPostal: boolean('is_postal'),
-		electionId: integer('election_id').notNull()
+		electionId: integer('election_id').notNull(),
+		/** komm.one's counting status as of the last crawl ("eingegangen", …); see getResultsCity. */
+		status: text('status')
 	},
 	(table) => [
 		foreignKey({
@@ -265,7 +267,9 @@ export const electionResultPs = pgTable(
 		validBallots: numeric('valid_ballots'),
 		/** Can differ from `voters` if one voter has more than one vote. */
 		votesCast: numeric('votes_cast'),
-		turnout: numeric('turnout')
+		turnout: numeric('turnout'),
+		/** The station's `status` when these figures were fetched. */
+		status: text('status')
 	},
 	(table) => [
 		foreignKey({
@@ -351,7 +355,12 @@ export const electionVoteDistrictMapping = pgTable(
 			table.electionType,
 			table.date,
 			table.psId
-		)
+		),
+		// One district per station (above), but several for a whole municipality (ps_id null) that is
+		// split into them: those rows only have to differ in their district.
+		unique('unique_election_vote_district_mapping_district')
+			.on(table.rs, table.electionType, table.date, table.psId, table.districtId)
+			.nullsNotDistinct()
 	]
 );
 
@@ -381,14 +390,10 @@ export const electionElectedCandidates = pgTable(
 		mandateType: text('mandate_type')
 	},
 	(table) => [
-		unique('unique_election_elected_candidates').on(
-			table.rs,
-			table.electionType,
-			table.date,
-			table.electionId,
-			table.partyId,
-			table.name
-		),
+		// Members without a matched list (party null) must not be stored twice either.
+		unique('unique_election_elected_candidates')
+			.on(table.rs, table.electionType, table.date, table.electionId, table.partyId, table.name)
+			.nullsNotDistinct(),
 		// Trigram index for the `name ILIKE '%…%'` search (needs the pg_trgm extension).
 		index('idx_election_elected_candidates_name_trgm').using('gin', table.name.op('gin_trgm_ops'))
 	]

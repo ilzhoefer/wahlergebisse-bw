@@ -82,7 +82,15 @@ export async function kommOneAnswers(path: string, body: unknown) {
 	const res = await fetch(KOMM_ONE_URL + path, { method: 'PUT', body: JSON.stringify(body) });
 	expect(res.ok).toBe(true);
 }
+/** What the fake komm.one answers at the moment, to change a part of it. */
+export const kommOneAnswer = async (path: string) => (await fetch(KOMM_ONE_URL + path)).json();
+/** Nothing is answered any more, until `resetKommOne`. */
+export const kommOneIsDown = () => kommOneAnswers('/*', true);
 export const resetKommOne = () => fetch(KOMM_ONE_URL, { method: 'DELETE' });
+
+/** When an election's last crawl ended. */
+const crawledAt = async (request: APIRequestContext, e: Pick<Election, 'type' | 'date'>) =>
+	(await (await request.get(`/api/live?wahl=${e.type}&datum=${e.date}`)).json()).updatedAt;
 
 /** Crawls an election through the admin API (with an admin's `request`) and waits for the end. */
 export async function crawl(
@@ -90,14 +98,14 @@ export async function crawl(
 	e: Pick<Election, 'type' | 'date'>,
 	options: { fullRun?: boolean } = {}
 ) {
-	const updatedAt = async () =>
-		(await (await request.get(`/api/live?wahl=${e.type}&datum=${e.date}`)).json()).updatedAt;
-	const before = await updatedAt();
+	const before = await crawledAt(request, e);
 	const started = await request.post('/admin/crawl', {
 		data: { date: e.date, electionTypeId: e.type, parallel: 8, ...options }
 	});
 	expect(await started.json()).toEqual({ started: true });
-	await expect.poll(updatedAt, { timeout: 60_000, intervals: [250] }).not.toBe(before);
+	await expect
+		.poll(() => crawledAt(request, e), { timeout: 60_000, intervals: [250] })
+		.not.toBe(before);
 }
 
 /** The map's legend once a crawl has ended; the other Gemeinden of the database have no election. */
@@ -115,8 +123,12 @@ export async function recrawlOnAdminPage(page: Page, e: Election, label: string)
 	await page.goto('/admin');
 	await page.getByLabel('Wahlart').selectOption({ label });
 	await page.getByLabel('Wahldatum').selectOption(e.date);
+	const before = await crawledAt(page.request, e);
 	await page.getByRole('button', { name: /^(Erneut abrufen|Crawl starten)$/ }).click();
-	await expect(page.getByRole('button', { name: 'Crawl läuft …' })).toBeVisible();
-	await expect(page.getByText(/abgeschlossen in/)).toBeVisible({ timeout: 30_000 });
+	// With nothing new to fetch it can be over before the page was seen to say that it runs. Opened
+	// again, the page shows this run and not the one before.
+	await expect.poll(() => crawledAt(page.request, e), { timeout: 60_000 }).not.toBe(before);
+	await page.reload();
+	await expect(page.getByText(/abgeschlossen in/)).toBeVisible();
 	await expectOutcome(page, e.gemeinden.length);
 }
