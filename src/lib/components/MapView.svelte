@@ -5,6 +5,7 @@
 		NavigationControl,
 		Popup,
 		setWorkerUrl,
+		type ErrorEvent,
 		type ExpressionSpecification,
 		type GeoJSONSource,
 		type MapLayerMouseEvent
@@ -25,6 +26,8 @@
 		color: string | null;
 		/** Two hex colours to draw as 45° stripes over the area instead of the flat `color`. */
 		stripe?: [string, string];
+		partyName?: string | null;
+		families?: number[] | null;
 		[extra: string]: unknown;
 	}
 
@@ -92,6 +95,8 @@
 	let container: HTMLDivElement;
 	let map: MapLibreMap | undefined;
 	let loadedSourceKey: string | undefined;
+	/** As in the base map's style. */
+	const GLYPHS_URL = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf';
 	const SOURCE_ID = 'regions';
 	const FILL_LAYER = 'regions-fill';
 	const LINE_LAYER = 'regions-line';
@@ -153,6 +158,15 @@
 			touchZoomRotate: interactive,
 			doubleClickZoom: interactive
 		});
+		// Without the base map the style never counts as loaded, and no region would be drawn: go on with
+		// an empty one.
+		const onStyleError = ({ error }: ErrorEvent) => {
+			console.error(error);
+			map?.off('error', onStyleError);
+			map?.setStyle({ version: 8, glyphs: GLYPHS_URL, sources: {}, layers: [] });
+		};
+		map.on('error', onStyleError);
+		map.once('style.load', () => map?.off('error', onStyleError));
 		if (interactive) map.addControl(new NavigationControl(), 'top-right');
 
 		const popup = new Popup({ closeButton: false, closeOnClick: false });
