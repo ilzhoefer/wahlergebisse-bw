@@ -108,6 +108,8 @@ interface RegionItem {
 	turnoutPercent?: number | null;
 	votePercent?: number | null;
 	partyName?: string | null;
+	/** Strongest/second-strongest party: the families it counts for (several for a joint list). */
+	families?: number[] | null;
 	notCompeting?: boolean;
 }
 
@@ -118,6 +120,7 @@ const RegionItemRef = r.objectType('RegionItem', {
 		turnoutPercent: { type: 'Float', nullable: true },
 		votePercent: { type: 'Float', nullable: true },
 		partyName: { type: 'String', nullable: true },
+		families: { type: ['Int'], nullable: true },
 		notCompeting: { type: 'Boolean', nullable: true }
 	}
 });
@@ -168,6 +171,7 @@ const RegionDataRef = r.objectType('RegionData', {
 const RegionBreakdownRowRef = r.objectType('RegionBreakdownRow', {
 	fields: {
 		partyName: { type: 'String', nullable: true },
+		families: ['Int'],
 		color: { type: 'String', nullable: true },
 		votePercent: { type: 'Float', nullable: true },
 		voteCount: { type: 'Int', nullable: true },
@@ -386,7 +390,11 @@ r.queryField('regionBreakdowns', {
 				voteType: (args.voteType as '0' | '1' | null) ?? undefined,
 				ballots: ballotsOf(args.ballots)
 			}).then((rows) =>
-				rows.map((row) => ({ ...row, postalElsewhere: row.postalElsewhere ?? false }))
+				rows.map((row) => ({
+					...row,
+					postalElsewhere: row.postalElsewhere ?? false,
+					rows: row.rows.map((r) => ({ ...r, families: r.families ?? [] }))
+				}))
 			)
 		);
 	}
@@ -455,6 +463,8 @@ interface Row {
 	votePercent?: string | null;
 	color?: string | null;
 	nameShort?: string | null;
+	partyFamilyId?: number;
+	families?: number[];
 	votetypeId?: number;
 }
 
@@ -591,7 +601,13 @@ function buildResponse<T extends Row>(
 					r.votePercent === null || r.votePercent === undefined
 						? null
 						: Number(r.votePercent) * 100;
-				return { key, color: r.color, votePercent, partyName: r.nameShort ?? null };
+				return {
+					key,
+					color: r.color,
+					votePercent,
+					partyName: r.nameShort ?? null,
+					families: r.families ?? (r.partyFamilyId === undefined ? null : [r.partyFamilyId])
+				};
 			})
 			.filter((r) => r !== null) as RegionItem[]
 	};

@@ -2166,6 +2166,24 @@ export const schema = {
 						args: []
 					},
 					{
+						name: 'families',
+						type: {
+							kind: 'NON_NULL',
+							ofType: {
+								kind: 'LIST',
+								ofType: {
+									kind: 'NON_NULL',
+									ofType: {
+										name: 'Int',
+										kind: 'SCALAR',
+										ofType: null
+									}
+								}
+							}
+						},
+						args: []
+					},
+					{
 						name: 'color',
 						type: {
 							kind: 'SCALAR',
@@ -2308,6 +2326,21 @@ export const schema = {
 							kind: 'SCALAR',
 							name: 'String',
 							ofType: null
+						},
+						args: []
+					},
+					{
+						name: 'families',
+						type: {
+							kind: 'LIST',
+							ofType: {
+								kind: 'NON_NULL',
+								ofType: {
+									name: 'Int',
+									kind: 'SCALAR',
+									ofType: null
+								}
+							}
 						},
 						args: []
 					},

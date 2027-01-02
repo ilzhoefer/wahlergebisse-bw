@@ -311,6 +311,7 @@ export type RegionBreakdown = {
 
 export type RegionBreakdownRow = {
 	partyName: String | null;
+	families: Int[];
 	color: String | null;
 	votePercent: Float | null;
 	voteCount: Int | null;
@@ -330,6 +331,7 @@ export type RegionItem = {
 	turnoutPercent: Float | null;
 	votePercent: Float | null;
 	partyName: String | null;
+	families: Int[] | null;
 	notCompeting: Boolean | null;
 };
 

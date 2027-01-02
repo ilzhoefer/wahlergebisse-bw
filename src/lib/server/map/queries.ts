@@ -391,7 +391,8 @@ export async function getMapInformation(db: Db, params: MapInformationParams) {
 					votetypeId: electionResultAggregatePartyDistrict.votetypeId,
 					votePercent: electionResultAggregatePartyDistrict.votePercent,
 					color: electionResultAggregatePartyDistrict.color,
-					nameShort: party.nameShort
+					nameShort: party.nameShort,
+					partyFamilyId: electionResultAggregatePartyDistrict.partyFamilyId
 				})
 				.from(electionResultAggregatePartyDistrict)
 				.innerJoin(
@@ -597,6 +598,8 @@ export type BreakdownGrain = 'gemeinde' | 'kreis' | 'regierungsbezirk' | 'wahlbe
 
 export interface RegionBreakdownRow {
 	partyName: string | null;
+	/** Every party family the row counts for: several for a joint list, a catch-all for a local one. */
+	families?: number[];
 	color: string | null;
 	votePercent: number | null;
 	/** Raw vote count — lets the client sum multiple regions' rows into a correctly-weighted combined
@@ -773,7 +776,8 @@ async function getRegionBreakdownsBase(
 						votePercent: electionResultAggregatePartyDistrict.votePercent,
 						voteCount: electionResultAggregatePartyDistrict.voteCount,
 						color: electionResultAggregatePartyDistrict.color,
-						nameShort: party.nameShort
+						nameShort: party.nameShort,
+						partyFamilyId: electionResultAggregatePartyDistrict.partyFamilyId
 					})
 					.from(electionResultAggregatePartyDistrict)
 					.innerJoin(
@@ -825,7 +829,8 @@ async function getRegionBreakdownsBase(
 						votePercent: electionResultAggregatePartyPs.votePercent,
 						voteCount: electionResultAggregatePartyPs.voteCount,
 						color: electionResultAggregatePartyPs.color,
-						nameShort: party.nameShort
+						nameShort: party.nameShort,
+						partyFamilyId: electionResultAggregatePartyPs.partyFamilyId
 					})
 					.from(electionResultAggregatePartyPs)
 					.innerJoin(party, eq(electionResultAggregatePartyPs.partyFamilyId, party.partyFamilyId))
@@ -1036,6 +1041,7 @@ function splitLists<
 		nameShort: string | null;
 		color: string | null;
 		seats: number | null;
+		families?: number[];
 	}
 >(
 	rows: T[],
@@ -1075,6 +1081,7 @@ function splitLists<
 		added.push({
 			...template,
 			nameShort: keepFamilyLook ? template.nameShort : l.name,
+			families: l.families,
 			color: keepFamilyLook
 				? template.color
 				: realPartners.length > 0
@@ -1104,6 +1111,7 @@ async function splitForRanking<
 		voteCount: number | null;
 		nameShort: string | null;
 		color: string | null;
+		families?: number[];
 	}
 >(db: Db, rows: T[], grain: 'gemeinde' | 'kreis', electionType: number, date: string) {
 	const rsList = [...new Set(rows.map((r) => r.rs))];
@@ -1133,6 +1141,9 @@ interface KeyedPartyRow {
 	voteCount: number | null;
 	color: string | null;
 	nameShort: string | null;
+	partyFamilyId: number;
+	/** Set for a split list (see splitLists), which may count for several. */
+	families?: number[];
 	seats?: number | null;
 }
 
@@ -1154,6 +1165,7 @@ function assembleBreakdowns(
 		const list = rowsByKey.get(row.key) ?? [];
 		list.push({
 			partyName: row.nameShort,
+			families: row.families ?? [row.partyFamilyId],
 			color: row.color,
 			votePercent: row.votePercent === null ? null : Number(row.votePercent) * 100,
 			voteCount: row.voteCount,
