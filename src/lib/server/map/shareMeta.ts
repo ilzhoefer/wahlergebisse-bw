@@ -68,7 +68,7 @@ export async function mapShareMeta(
 		mode === 'Veränderung' && shared.vergleich
 			? m.meta_compared_to({ date: formatDate(shared.vergleich) })
 			: null,
-		shared.stimme === '1' ? m.map_zweitstimmen() : null
+		shared.stimme === '1' && mode !== 'Stimmensplitting' ? m.map_zweitstimmen() : null
 	]
 		.filter(Boolean)
 		.join(' · ');

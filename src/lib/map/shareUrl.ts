@@ -3,6 +3,7 @@
  * DOM), so the page only has to read it once on load and write it back whenever the state changes.
  *
  *   ?wahl=2&datum=2025-02-23&stimme=z&modus=hochburg&partei=SPD&ebene=Kreis&gebiet=8115000000&wb=012-04&wk=258
+ *   &offen=81170000000-82000000000&liste=CDU&sonstige=1
  *
  * Everything is optional; unknown or malformed values are dropped, never thrown on, since links get
  * hand-edited and outlive the data they were made for.
@@ -34,6 +35,12 @@ export interface ShareState {
 	wb?: string;
 	/** Selected Wahlkreis `ref` (only with ebene=Wahlkreis). */
 	wk?: string;
+	/** Further regions drilled into besides `gebiet` (their ancestors follow from the rs). */
+	offen?: number[];
+	/** The list whose candidates are open in the panel. */
+	liste?: string;
+	/** The panel's "Sonstige" are listed one by one. */
+	sonstige?: true;
 	/** Map only, without toolbar and panel — for iframes on other sites. */
 	embed?: true;
 }
@@ -74,6 +81,11 @@ export function readShareParams(p: Pick<URLSearchParams, 'get'>): ShareState {
 	if (wb && /^\d[\d.]*-[\d.-]+$/.test(wb)) s.wb = wb;
 	const wk = p.get('wk');
 	if (wk && /^\d+$/.test(wk)) s.wk = wk;
+	const offen = (p.get('offen') ?? '').split('-').map(Number).filter(levelOfRs);
+	if (offen.length > 0) s.offen = offen;
+	const liste = p.get('liste');
+	if (liste) s.liste = liste;
+	if (p.get('sonstige') === '1') s.sonstige = true;
 	if (p.get('embed') === '1') s.embed = true;
 	return s;
 }
@@ -97,6 +109,9 @@ export function writeShareParams(s: ShareState): string {
 	if (s.gebiet !== undefined) p.set('gebiet', String(s.gebiet));
 	if (s.wb) p.set('wb', s.wb);
 	if (s.wk) p.set('wk', s.wk);
+	if (s.offen?.length) p.set('offen', s.offen.join('-'));
+	if (s.liste) p.set('liste', s.liste);
+	if (s.sonstige) p.set('sonstige', '1');
 	if (s.embed) p.set('embed', '1');
 	return p.toString();
 }
@@ -107,7 +122,7 @@ export function writeShareParams(s: ShareState): string {
  * Gemeinde, exactly like a map click on them. null for anything that isn't a BW rs.
  */
 export function levelOfRs(rs: number): Exclude<MapLevel, 'Land' | 'Wahlbezirk'> | null {
-	if (rs < 80000000000 || rs > 89999999999) return null;
+	if (!Number.isInteger(rs) || rs < 80000000000 || rs > 89999999999) return null;
 	if (rs % 1e9 === 0) return 'Regierungsbezirk';
 	if (KREISFREIE_STADT_RS.has(rs)) return 'Gemeinde';
 	if (rs % 1e7 === 0) return 'Kreis';

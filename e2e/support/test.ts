@@ -4,7 +4,8 @@ import {
 	test as base,
 	type APIRequestContext,
 	type Locator,
-	type Page
+	type Page,
+	type Route
 } from '@playwright/test';
 import type { Election } from './data.ts';
 import { KOMM_ONE_URL } from './env.ts';
@@ -60,6 +61,34 @@ export async function openMap(page: Page, query: string) {
 	await page.goto(`/?${query}`);
 	await expect(page.locator('canvas.maplibregl-canvas')).toBeVisible();
 	await expect(statusLine(page)).toContainText('·');
+}
+
+/** Hands the map's GraphQL requests of one kind ("RegionData", "RegionBreakdowns", "Parties") to
+ * `handle`, with their variables. */
+export const onQuery = (
+	page: Page,
+	name: string,
+	handle: (route: Route, variables: Record<string, unknown>) => Promise<unknown>
+) =>
+	page.route('**/graphql*', (route) => {
+		const request = route.request();
+		// Long ones are posted, the others are in the address.
+		const sent = request.postDataJSON() ?? Object.fromEntries(new URL(request.url()).searchParams);
+		if (!sent.query.startsWith(`query ${name}Query`)) return route.fallback();
+		const { variables } = sent;
+		return handle(route, typeof variables === 'string' ? JSON.parse(variables) : variables);
+	});
+
+/** Name of the area under the cursor at a point of the map (shares of its width and height), or null. */
+export async function areaAt(page: Page, x: number, y: number): Promise<string | null> {
+	const box = (await page.locator('canvas.maplibregl-canvas').boundingBox())!;
+	const at = [box.x + box.width * x, box.y + box.height * y] as const;
+	await page.mouse.move(at[0] - 2, at[1]);
+	await page.mouse.move(...at);
+	const name = page.locator('.hover-card .name');
+	// The card follows with the next frame.
+	await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => setTimeout(done))));
+	return (await name.count()) ? (await name.innerText()).trim() : null;
 }
 
 /** WCAG 2.1 A and AA, as far as a machine can tell. */
