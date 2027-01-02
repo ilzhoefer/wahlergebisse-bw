@@ -438,6 +438,83 @@ test('the quality page lists Wahlbezirke without a result', async ({ page }) => 
 	await expect(gaps).toContainText('Keine Auffälligkeiten');
 });
 
+test('Wahlbezirke whose result file is empty come from the open data', async ({ page }) => {
+	const btw = electionOf(BUNDESTAG, '2025-02-23');
+	const { ags, stations } = BOEBLINGEN;
+	const daten = `/wahltermin-20250223/${ags}/daten`;
+	// Ballot numbers have a gap: the third list doesn't stand here.
+	const number = (i: number) => (i < 2 ? i + 1 : i + 2);
+	const csv = stations.map((s) => {
+		const [first, second] = [0, 1].map((v) => stationResult(btw, BOEBLINGEN, s, v));
+		return {
+			'gebiet-nr': s.name,
+			'gebiet-name': s.name,
+			A: first.eligible ?? '',
+			B: first.voters,
+			C: first.invalid,
+			D: first.votes,
+			E: second.invalid,
+			F: second.votes,
+			D3: '',
+			F3: '',
+			...Object.fromEntries(first.lists.map((l, i) => [`D${number(i)}`, l.votes])),
+			...Object.fromEntries(second.lists.map((l, i) => [`F${number(i)}`, l.votes]))
+		};
+	});
+	await kommOneAnswers(`${daten}/opendata/open_data.json`, {
+		csvs: [{ wahl: 'Bundestagswahl', ebene: 'Wahlbezirk', url: 'wahlbezirke.csv' }]
+	});
+	await kommOneAnswers(
+		`${daten}/opendata/wahlbezirke.csv`,
+		[Object.keys(csv[0]), ...csv.map((r) => Object.values(r))].map((r) => r.join(';')).join('\r\n')
+	);
+	const empty = [stations[1], stations.find((s) => s.postal)!];
+	for (const { id } of empty)
+		for (const v of [0, 1])
+			await kommOneAnswers(`${daten}/api/wahl_${btw.id}/ergebnis_ebene_6_id_${id}_${v}.json`, {
+				zeitstempel: '02.07.2026 10:39'
+			});
+	await crawl(page.request, btw, { fullRun: true });
+
+	for (const [v, stimme] of ['e', 'z'].entries()) {
+		await openMap(page, `wahl=2&datum=2025-02-23&stimme=${stimme}&gebiet=${BOEBLINGEN.rs}`);
+		const result = totals(btw, [BOEBLINGEN], v);
+		for (const list of ['CDU', 'GRÜNE', 'SPD'])
+			await expect(partyRow(page, list)).toContainText(pct(result.share(list)));
+		const eligible = stations.reduce(
+			(sum, s) => sum + (stationResult(btw, BOEBLINGEN, s, v).eligible ?? 0),
+			0
+		);
+		await expect(page.getByText(eligible.toLocaleString('de-DE')).first()).toBeVisible();
+	}
+});
+
+test('a Wahlbezirk counted in another one is not missing', async ({ page }) => {
+	const btw = electionOf(BUNDESTAG, '2021-09-26');
+	const { ags, stations } = BOEBLINGEN;
+	const api = `/wahltermin-20210926/${ags}/daten/api/wahl_${btw.id}`;
+	const overview = await kommOneAnswer(`${api}/uebersicht_ebene_6_0.json`);
+	overview.tabelle.zeilen[1].statusString = 'eingegangen';
+	await kommOneAnswers(`${api}/uebersicht_ebene_6_0.json`, overview);
+	for (const v of [0, 1])
+		await kommOneAnswers(`${api}/ergebnis_ebene_6_id_${stations[1].id}_${v}.json`, {
+			Komponente: { hinweis_auszaehlung: 'Es haben zu wenige Wähler ihre Stimme abgegeben.' }
+		});
+	await crawl(page.request, btw, { fullRun: true });
+	await page.goto(`/admin/qualitaet?wahl=${btw.type}&datum=${btw.date}`);
+	await expect(
+		page
+			.locator('section.card')
+			.filter({ has: page.getByRole('heading', { name: 'Gemeinden mit fehlenden Wahlbezirken' }) })
+	).toContainText('Keine Auffälligkeiten');
+	await openMap(page, `wahl=2&datum=2021-09-26&stimme=z&gebiet=${BOEBLINGEN.rs}`);
+	const others = { ...BOEBLINGEN, stations: stations.filter((s) => s !== stations[1]) };
+	await expect(partyRow(page, 'CDU')).toContainText(pct(totals(btw, [others], 1).share('CDU')));
+
+	await resetKommOne();
+	await crawl(page.request, btw, { fullRun: true });
+});
+
 test('crawling a Gemeinderatswahl again still counts the Gemeinden with results as done', async ({
 	page
 }) => {
