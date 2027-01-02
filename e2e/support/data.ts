@@ -529,3 +529,64 @@ export function elected(e: Election, gemeinden: Gemeinde[]): { list: string; nam
 			.map(([name]) => ({ list, name }))
 	);
 }
+
+/** Votes that are only on komm.one's result pages (since 2026), which the seeding doesn't know of.
+ * See fake-result-pages.ts. */
+export interface PageVote extends Election {
+	/** The number in the page's address; the crawler tries 0 to 2. */
+	slot: string;
+	/** Static HTML, or the app that loads JSON. */
+	app: boolean;
+}
+
+const onPage = (
+	e: Pick<PageVote, 'id' | 'type' | 'date' | 'title' | 'question' | 'slot' | 'app'>,
+	gemeinde: Gemeinde,
+	options: [name: string, weight: number][]
+): PageVote => ({
+	...e,
+	gemeinden: [gemeinde],
+	lists: options.map(([name, weight], i) => ({
+		name,
+		long: name,
+		color: ['#8a7f6d', '#1821c7', '#ffcc66'][i],
+		weight
+	})),
+	votetypes: ONE_VOTE,
+	swing: options.map(() => 0)
+});
+
+const MAYOR_PAGE = { type: BUERGERMEISTER, title: 'Bürgermeisterwahl' };
+export const PAGE_VOTES = {
+	/** Without a majority. */
+	first: onPage({ ...MAYOR_PAGE, id: 81, date: '2026-04-12', slot: '1', app: false }, LEONBERG, [
+		['Mustermann-OB1, Max', 40],
+		['Mustermann-OB2, Erika', 35],
+		['Mustermann-OB3, Kim', 25]
+	]),
+	/** Two weeks later, and not called a runoff. */
+	runoff: onPage({ ...MAYOR_PAGE, id: 82, date: '2026-04-26', slot: '0', app: true }, LEONBERG, [
+		['Mustermann-OB1, Max', 45],
+		['Mustermann-OB2, Erika', 55]
+	]),
+	/** At an address that can't be guessed. */
+	question: onPage(
+		{
+			id: 83,
+			type: BUERGERENTSCHEID,
+			date: '2026-04-26',
+			title: 'Bürgerentscheid Musterbad',
+			question: 'Soll das Musterbad saniert werden?',
+			slot: '01-2026',
+			app: false
+		},
+		BOEBLINGEN,
+		[
+			['Ja', 60],
+			['Nein', 40]
+		]
+	)
+};
+/** The path of its page on komm.one. */
+export const pagePath = (e: PageVote) =>
+	`/2${e.gemeinden[0].ags[2]}/produktion/${e.gemeinden[0].ags.slice(1)}/${e.slot}/${e.date.replaceAll('-', '')}/${e.type === BUERGERMEISTER ? 'buergermeisterwahl_gemeinde' : 'buergerentscheid'}/`;

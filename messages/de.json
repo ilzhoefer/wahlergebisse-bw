@@ -608,5 +608,18 @@
 	"datenformat_col_local_quorum": "Stimmen, die eine Antwort mindestens braucht (20 % der Wahlberechtigten). Leer bei Bürgermeisterwahlen.",
 	"datenformat_col_local_quorum_reached": "true, wenn die Mehrheit das Quorum erreicht hat.",
 	"datenformat_col_local_option": "Name der Person oder „Ja“/„Nein“.",
-	"datenformat_col_local_won": "true bei der gewählten Person oder der Antwort mit der Mehrheit."
+	"datenformat_col_local_won": "true bei der gewählten Person oder der Antwort mit der Mehrheit.",
+	"admin_pages_label": "Ergebnisseiten seit 2026",
+	"admin_pages_hint": "Neue Termine findet „Termine aktualisieren“ hier nicht. Die Suche fragt alle Gemeinden nach diesem Tag und dauert etwa eine Minute.",
+	"admin_pages_date": "Wahltag",
+	"admin_pages_search": "Tag absuchen",
+	"admin_pages_url": "Adresse einer Ergebnisseite",
+	"admin_pages_add": "Seite übernehmen",
+	"admin_pages_stored": "Ergebnis übernommen: {name}, {date}",
+	"admin_pages_empty": "Die Seite hat noch kein Ergebnis.",
+	"admin_pages_known": "Dieses Ergebnis ist schon aus der alten Schnittstelle gespeichert.",
+	"admin_pages_not_found": "Unter dieser Adresse gibt es keine Ergebnisseite.",
+	"admin_pages_bad_url": "Das ist keine Adresse einer Bürgermeisterwahl oder eines Bürgerentscheids auf wahlergebnisse.komm.one.",
+	"admin_pages_unreachable": "Die Seite konnte nicht gelesen werden.",
+	"datenformat_col_local_turnout": "Wahlbeteiligung in Prozent. Bei Bürgerentscheiden seit 2026 nennt die Quelle nur sie, nicht die Zahl der Wahlberechtigten."
 }

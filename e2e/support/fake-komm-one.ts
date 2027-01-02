@@ -1,12 +1,14 @@
 /**
  * Stands in for wahlergebnisse.komm.one: answers the crawler's requests from ./data.ts in the same JSON
  * (and, for a Landkreis, CSV) format, and 404 for everything else, which is also what the real one does
- * for a Gemeinde that publishes nothing. ./fake-landtag.ts has the two Landtagswahlen's other formats.
+ * for a Gemeinde that publishes nothing. ./fake-landtag.ts has the two Landtagswahlen's other formats,
+ * ./fake-result-pages.ts the pages since 2026.
  *
  * Run with: bun e2e/support/fake-komm-one.ts [port]
  */
 import { createServer } from 'node:http';
 import { html5File, statistikFile } from './fake-landtag.ts';
+import { resultPage } from './fake-result-pages.ts';
 import {
 	BUERGERENTSCHEID,
 	BUERGERMEISTER,
@@ -165,6 +167,7 @@ function openDataCsv() {
 
 /** The answer for a path, or null for a 404. A string is sent as it is, anything else as JSON. */
 function answer(path: string): unknown {
+	if (/^\/2[1-4]\/produktion\//.test(path)) return resultPage(path);
 	let m = /^\/wahltermin-20210314\/(\d{8})\/html5\/(.+)$/.exec(path);
 	if (m) return html5File(m[1], m[2]);
 	m = /^\/ltw26\/(.+)$/.exec(path);
@@ -250,6 +253,7 @@ createServer(async (req, res) => {
 	if (overrides.has('/*')) return res.writeHead(503).end(); // komm.one is down
 	const body = overrides.has(path) ? overrides.get(path) : answer(path);
 	if (body === null) return res.writeHead(404).end();
+	if (Buffer.isBuffer(body)) return res.end(body);
 	res.setHeader('Content-Type', typeof body === 'string' ? 'text/plain' : 'application/json');
 	res.end(typeof body === 'string' ? body : JSON.stringify(body));
 }).listen(port, '127.0.0.1', () => console.log(`fake komm.one on http://127.0.0.1:${port}`));

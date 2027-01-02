@@ -124,6 +124,14 @@
 		if (dateDiscoveryState?.status === 'done') invalidateAll();
 	});
 
+	// A crawl can find new days and has filled some: the same for the dropdown's counts.
+	let wasRunning = false;
+	$effect(() => {
+		const isRunning = liveState?.status === 'running';
+		if (wasRunning && !isRunning) invalidateAll();
+		wasRunning = isRunning;
+	});
+
 	const isCitySpecific = $derived(data.citySpecificTypes.includes(electionTypeId));
 	const citiesForType = $derived(data.cityDatesByType[electionTypeId] ?? []);
 	// Normalized to the same shape either way: city-specific dates are inherently single-city already
@@ -228,7 +236,8 @@
 		}
 	}
 
-	async function startCrawl(allDates = false) {
+	/** `day`: one typed in rather than chosen. It only adds, as nobody was asked to confirm more. */
+	async function startCrawl(allDates = false, day?: string) {
 		confirming = false;
 		startError = null;
 		starting = true;
@@ -239,13 +248,48 @@
 				body: JSON.stringify(
 					allDates
 						? { allDates, electionTypeId, parallel }
-						: { date, electionTypeId, parallel, fullRun }
+						: { date: day ?? date, electionTypeId, parallel, fullRun: fullRun && !day }
 				)
 			});
 			const body = await res.json();
 			if (!body.started) startError = errorMessage(body.reason ?? '', 'crawl');
 		} catch {
 			startError = errorMessage('', 'crawl');
+		} finally {
+			starting = false;
+		}
+	}
+
+	/** Of the result pages since 2026, see resultPages.ts. */
+	let pagesDate = $state('');
+	let pageUrl = $state('');
+	let pageOutcome = $state<{ ok: boolean; text: string } | null>(null);
+
+	async function addResultPage(event: SubmitEvent) {
+		event.preventDefault();
+		pageOutcome = null;
+		starting = true;
+		try {
+			const res = await fetch('/admin/result-page', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ url: pageUrl })
+			});
+			const { outcome, name, date: day } = await res.json();
+			const failures: Record<string, () => string> = {
+				empty: m.admin_pages_empty,
+				known: m.admin_pages_known,
+				not_found: m.admin_pages_not_found,
+				bad_url: m.admin_pages_bad_url,
+				already_running: m.admin_crawl_error_already_running
+			};
+			if (outcome === 'stored') {
+				pageOutcome = { ok: true, text: m.admin_pages_stored({ name, date: formatDate(day) }) };
+				pageUrl = '';
+				await invalidateAll();
+			} else pageOutcome = { ok: false, text: (failures[outcome] ?? m.admin_pages_unreachable)() };
+		} catch {
+			pageOutcome = { ok: false, text: m.admin_pages_unreachable() };
 		} finally {
 			starting = false;
 		}
@@ -670,6 +714,46 @@
 
 				{#if startError}
 					<p class="err">{startError}</p>
+				{/if}
+
+				{#if isCitySpecific}
+					<div class="pages" role="group" aria-labelledby="pages-label">
+						<span class="map-lbl field-label" id="pages-label">{m.admin_pages_label()}</span>
+						<form
+							class="pages-form"
+							onsubmit={(event) => {
+								event.preventDefault();
+								startCrawl(false, pagesDate);
+							}}
+						>
+							<input
+								class="select select-mono"
+								type="date"
+								min="2026-01-01"
+								required
+								aria-label={m.admin_pages_date()}
+								bind:value={pagesDate}
+							/>
+							<button class="secondary" disabled={starting || running || isDateRefreshRunning}>
+								{m.admin_pages_search()}
+							</button>
+						</form>
+						<span class="hint">{m.admin_pages_hint()}</span>
+						<form class="pages-form" onsubmit={addResultPage}>
+							<input
+								class="select"
+								type="url"
+								required
+								aria-label={m.admin_pages_url()}
+								placeholder={m.admin_pages_url()}
+								bind:value={pageUrl}
+							/>
+							<button class="secondary" disabled={starting || running || isDateRefreshRunning}>
+								{m.admin_pages_add()}
+							</button>
+						</form>
+						<p class={pageOutcome?.ok ? 'ok' : 'err'} role="status">{pageOutcome?.text ?? ''}</p>
+					</div>
 				{/if}
 
 				{#if display?.batch}
@@ -1157,6 +1241,21 @@
 		color: var(--map-ink-2);
 		font: 500 12px var(--map-font-body);
 		cursor: pointer;
+	}
+	.pages {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		margin-top: 8px;
+	}
+	.pages-form {
+		display: flex;
+		gap: 8px;
+	}
+	.pages-form input {
+		flex: 1;
+		min-width: 0;
+		cursor: text;
 	}
 	.secondary:disabled {
 		opacity: 0.5;

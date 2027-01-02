@@ -11,6 +11,7 @@ import { getResultsCity, neutralizeCentralCountPlaceholders, unifyPartyIds } fro
 import { updatePartyFamily } from './partyFamily';
 import { updateAggregateParty } from './aggregates';
 import { updateLocalVotes } from './localVotes';
+import { API_UNTIL, importResultPages, RESULT_PAGES_SINCE } from './resultPages';
 import { isLocalVote } from '#lib/electionTypeId.ts';
 import { updateMappingStuttgart, type StuttgartDistrictRow } from './stuttgartMapping';
 import { importVoteDistrictMapping, type VoteDistrictRow } from './voteDistricts';
@@ -174,6 +175,16 @@ export async function runCrawl(db: Db, params: CrawlParams, log: Logger) {
 
 	const parallel = params.parallel ?? DEFAULT_PARALLEL;
 
+	if (isLocalVote(params.electionTypeId) && params.date > API_UNTIL) {
+		// The only source since then. What is stored is replaced, so a full run has nothing to delete.
+		const label = 'Ergebnisseiten suchen';
+		log(label, { level: 'step', index: 1, total: 1, label });
+		const { date, electionTypeId } = params;
+		await importResultPages(db, cityList, date, electionTypeId, log, parallel);
+		log('Crawl abgeschlossen', undefined, 'ok');
+		return;
+	}
+
 	// Not counted as one of the 8 steps (keeps the step total constant regardless of this flag) — a
 	// one-off cleanup before the normal sequence starts, not a stage of it.
 	if (params.fullRun) {
@@ -253,9 +264,11 @@ export async function runCrawl(db: Db, params: CrawlParams, log: Logger) {
 	if (params.electionTypeId === 5) await getElectedKreistagMembers(db, params.date, log);
 	else if (SEAT_TABLE_TYPES.includes(params.electionTypeId))
 		await getElectedMembers(db, cityList, params.date, params.electionTypeId, log, parallel);
-	else if (isLocalVote(params.electionTypeId))
+	else if (isLocalVote(params.electionTypeId)) {
 		await updateLocalVotes(db, cityList, params.date, params.electionTypeId, log, parallel);
-	else log('Keine Sitzdaten bei dieser Wahlart, überspringe');
+		if (params.date >= RESULT_PAGES_SINCE)
+			await importResultPages(db, cityList, params.date, params.electionTypeId, log, parallel);
+	} else log('Keine Sitzdaten bei dieser Wahlart, überspringe');
 
 	stepTick('Kandidierende auswerten');
 	// Needs the elected members above; only list elections have candidates.

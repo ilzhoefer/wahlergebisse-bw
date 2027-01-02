@@ -97,6 +97,7 @@ export async function getLocalVoteRows(db: Db, type: number) {
 			complete: v.complete,
 			votesEligible: v.eligible,
 			voters: v.voters,
+			turnout: turnoutOf(v),
 			invalidBallots: v.invalid,
 			validBallots: v.valid,
 			quorum: decision?.quorum ?? null,

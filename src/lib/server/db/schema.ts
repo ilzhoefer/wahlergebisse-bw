@@ -7,6 +7,7 @@ import {
 	date,
 	boolean,
 	numeric,
+	real,
 	timestamp,
 	foreignKey,
 	unique,
@@ -764,6 +765,8 @@ export const localVote = pgTable(
 		quorum: integer('quorum'),
 		eligible: integer('eligible'),
 		voters: integer('voters'),
+		/** In %, as published: Bürgerentscheide since 2026 come without the number of those eligible. */
+		turnout: real('turnout'),
 		invalid: integer('invalid'),
 		valid: integer('valid').notNull(),
 		options: jsonb('options').$type<LocalVoteOption[]>().notNull(),

@@ -1,6 +1,6 @@
 import { and, desc, eq, isNotNull, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
-import { crawlRun, electionResult, elections } from '#lib/server/db/schema.ts';
+import { crawlRun, electionResult, elections, localVote } from '#lib/server/db/schema.ts';
 import { runCrawl } from '#lib/server/scraper/runCrawl.ts';
 import {
 	mergeProgressTick,
@@ -84,7 +84,8 @@ async function outcomes(date: string, electionTypeId: number, visited: Set<numbe
 			and(
 				eq(elections.date, date),
 				eq(elections.electionType, electionTypeId),
-				sql`exists (select 1 from ${electionResult} where ${electionResult.electionId} = ${elections.electionId} and ${electionResult.rs} = ${elections.rs})`
+				sql`exists (select 1 from ${electionResult} where ${electionResult.electionId} = ${elections.electionId} and ${electionResult.rs} = ${elections.rs})
+					or exists (select 1 from ${localVote} where ${localVote.electionId} = ${elections.electionId} and ${localVote.rs} = ${elections.rs})`
 			)
 		);
 	const status: Record<number, CityStatus> = {};

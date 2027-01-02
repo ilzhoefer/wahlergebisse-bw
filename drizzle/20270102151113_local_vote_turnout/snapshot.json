@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "b4358b8e-176f-4113-b178-b64dfcfd4ada",
+  "prevIds": [
+    "c96da900-4cab-4bbd-aeb0-882d9eaa71e5"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "local_vote",
+        "turnout"
+      ],
+      "writes": [
+        "s|col|public.local_vote.turnout",
+        "n|col|public.local_vote.turnout",
+        "e|col|public.local_vote.turnout"
+      ],
+      "reads": [
+        "n|tbl|public.local_vote",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "local_vote",
+        "name": "turnout",
+        "type": "real",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}
