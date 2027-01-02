@@ -55,15 +55,20 @@ test.describe('logged in', () => {
 	});
 
 	test('crawling an election puts it on the map', async ({ page }) => {
+		test.slow(); // A whole crawl.
 		const europa = electionOf(EUROPA, '2024-06-09');
 		await page.goto('/admin');
 		await page.getByLabel('Wahlart').selectOption({ label: 'Europawahl' });
 		await page.getByLabel('Wahldatum').selectOption('2024-06-09');
-		await page.getByRole('button', { name: 'Crawl starten' }).click();
-		await expect(page.getByText(/abgeschlossen in/)).toBeVisible({ timeout: 30_000 });
-		await expect(page.locator('.log')).toContainText('Crawl abgeschlossen');
-		// Only councils have seats to look up.
-		await expect(page.locator('.log')).toContainText('Keine Sitzdaten bei dieser Wahlart');
+		// "Erneut abrufen" when this test is retried after the crawl went through.
+		await page.getByRole('button', { name: /^(Crawl starten|Erneut abrufen)$/ }).click();
+		// Only councils have seats to look up. Waiting for this line first, as the page shows the run
+		// before this one, and that it has ended, until the new one's messages arrive.
+		await expect(page.locator('.log')).toContainText('Keine Sitzdaten bei dieser Wahlart', {
+			timeout: 30_000
+		});
+		await expect(page.locator('.log')).toContainText('Crawl abgeschlossen', { timeout: 30_000 });
+		await expect(page.getByText(/abgeschlossen in/)).toBeVisible();
 		await expect(page.locator('.log')).not.toContainText('gewählte Mitglieder abrufen');
 		await expectOutcome(page, europa.gemeinden.length);
 
