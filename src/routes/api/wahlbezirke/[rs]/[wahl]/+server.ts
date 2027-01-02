@@ -3,6 +3,7 @@ import { db } from '#lib/server/db/index.ts';
 import { getGemeindePage } from '#lib/server/gemeinde.ts';
 import { getWahlbezirke } from '#lib/server/wahlbezirke.ts';
 import { levelOfRs } from '#lib/map/shareUrl.ts';
+import * as m from '#lib/paraglide/messages.js';
 import type { RequestHandler } from './$types';
 
 /** Every Wahlbezirk of a Gemeinde's latest election of one type: the table on the Gemeinde page. */
@@ -18,6 +19,6 @@ export const GET: RequestHandler = async ({ params }) => {
 			{ rs, electionType: Number(params.wahl), date: latest.date, voteType: latest.voteType },
 			latest.breakdown.rows
 		));
-	if (!table) error(404, 'Keine Wahlbezirke gefunden');
+	if (!table) error(404, m.error_no_wahlbezirke());
 	return Response.json(table);
 };

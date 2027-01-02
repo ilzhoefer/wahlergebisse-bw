@@ -28,7 +28,7 @@ import {
 	statusLine,
 	test
 } from './support/test.ts';
-import { partyColorScale } from '../src/lib/map/colors.ts';
+import { diffColorScale, partyColorScale, turnoutColorScale } from '../src/lib/map/colors.ts';
 
 const btw25 = electionOf(BUNDESTAG, '2025-02-23');
 const btw21 = electionOf(BUNDESTAG, '2021-09-26');
@@ -607,6 +607,31 @@ test('the Hochburg legend has the colours of the map', async ({ page }) => {
 		`linear-gradient(to right, ${rgb(scale(0)!)}, ${rgb(scale(100)!)})`
 	);
 });
+
+for (const { modus, scale } of [
+	{ modus: 'beteiligung', scale: turnoutColorScale([0, 1]) },
+	// Runs from the largest value to the smallest.
+	{ modus: 'splitting', scale: (t: number) => diffColorScale([-1, 1])(1 - 2 * t) }
+])
+	test(`the legend has the colours of the map all along: ${modus}`, async ({ page }) => {
+		await openMap(page, `${BTW}&modus=${modus}`);
+		const gradient = page.locator('.legend .gradient');
+		await expect(gradient).toBeVisible();
+		const stops = (await gradient.evaluate((el) => getComputedStyle(el).backgroundImage))
+			.match(/rgb\([^)]*\)/g)!
+			.map((c) => c.match(/\d+/g)!.map(Number));
+		for (let i = 0; i <= 100; i++) {
+			const at = (i / 100) * (stops.length - 1);
+			const k = Math.min(Math.floor(at), stops.length - 2);
+			const map = scale(i / 100)!
+				.match(/\d+/g)!
+				.map(Number);
+			for (const c of [0, 1, 2]) {
+				const shown = stops[k][c] + (stops[k + 1][c] - stops[k][c]) * (at - k);
+				expect(Math.abs(shown - map[c]), `${i} %`).toBeLessThan(5);
+			}
+		}
+	});
 
 test("the colour scale leaves out Wahlbezirke that aren't on the map", async ({ page }) => {
 	await openMap(page, `${LTW}&stimme=z&modus=hochburg&partei=GRÜNE&gebiet=${STUTTGART.rs}`);

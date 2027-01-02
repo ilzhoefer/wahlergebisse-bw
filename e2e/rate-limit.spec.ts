@@ -81,3 +81,13 @@ test('guessing the admin password in parallel stops after ten', async () => {
 	expect(await slowLogin(PASSWORD, attacker, now)).toBe(429);
 	for (let i = 0; i < 12; i++) expect(await slowLogin(PASSWORD, elsewhere, now)).toBe(303);
 });
+
+test('changing the IPv6 address within a network gives no further guesses', async () => {
+	// The network differs per retry, see above.
+	const net = `2001:db8:0:${1 + test.info().retry}`;
+	const now = Promise.resolve();
+	const statuses = [];
+	for (let i = 1; i <= 12; i++) statuses.push(await slowLogin(`falsch-${i}`, `${net}::${i}`, now));
+	expect(statuses).toEqual([...Array<number>(10).fill(401), 429, 429]);
+	expect(await slowLogin(PASSWORD, '2001:db8:1::1', now)).toBe(303);
+});

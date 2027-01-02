@@ -9,8 +9,14 @@ export function diffColorScale(diffValues: number[]): (value: number) => string 
 	return (value: number) =>
 		Number.isFinite(value) ? interpolatePuOr(0.5 - value / (2 * bound)) : undefined;
 }
+/** Legend bar for a colour scale. The scales are curved, CSS blends in straight lines: hence the many stops. */
+const gradientCss = (scale: (t: number) => string) =>
+	`linear-gradient(to right, ${Array.from({ length: 21 }, (_, i) => scale(i / 20)).join(', ')})`;
+
 /** Legend bar for `diffColorScale`, running from +max (Erst ahead, left) to −max (Zweit ahead, right). */
-export const diffGradientCss = `linear-gradient(to right, ${[0, 0.25, 0.5, 0.75, 1].map((t) => interpolatePuOr(t)).join(', ')})`;
+export const diffGradientCss = gradientCss(interpolatePuOr);
+/** Legend bar for `turnoutColorScale`, from the lowest turnout to the highest. */
+export const turnoutGradientCss = gradientCss(interpolateBlues);
 
 /** Port of shiny_colorscale_turnout: a Blues sequential scale over the turnout values present. */
 export function turnoutColorScale(

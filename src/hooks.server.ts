@@ -15,7 +15,7 @@ import { SESSION_COOKIE_NAME, verifySessionToken } from '#lib/server/auth/sessio
 import { db } from '#lib/server/db/index.ts';
 import { crawlRun } from '#lib/server/db/schema.ts';
 import { startScheduler } from '#lib/server/scheduler.ts';
-import { createLimiter, isPrivateAddress } from '#lib/server/rateLimit.ts';
+import { clientNetwork, createLimiter, isPrivateAddress } from '#lib/server/rateLimit.ts';
 import * as m from '#lib/paraglide/messages.js';
 
 // A crawl runs in-process, so any `running` row at startup belongs to a process that died mid-run —
@@ -129,7 +129,7 @@ const handleRateLimit: Handle = ({ event, resolve }) => {
 	}
 	// A private address is the reverse proxy's when ADDRESS_HEADER isn't set (see isPrivateAddress).
 	if (isPrivateAddress(ip)) return resolve(event);
-	const wait = limit[1].take(ip);
+	const wait = limit[1].take(clientNetwork(ip));
 	if (wait === 0) return resolve(event);
 	return Response.json(
 		{ message: m.rate_limited() },

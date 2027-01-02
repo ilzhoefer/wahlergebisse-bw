@@ -133,6 +133,44 @@ test('numbers too large for the database are refused, not a server error', async
 	}
 });
 
+for (const [locale, noGemeinde, noElection, noKind, noStations] of [
+	[
+		'de',
+		'Mindestens eine Gemeinde muss ausgewählt werden.',
+		'Wahl muss ausgewählt werden.',
+		'Mindestens eine Datenart muss ausgewählt werden.',
+		'Keine Wahlbezirke gefunden'
+	],
+	[
+		'en',
+		'Select at least one municipality.',
+		'Select an election.',
+		'Select at least one kind of data.',
+		'No polling districts found'
+	]
+])
+	test(`refusals are in the visitor's language: ${locale}`, async ({ request }) => {
+		const headers = {
+			Origin: ORIGIN,
+			Accept: 'application/json',
+			Cookie: `PARAGLIDE_LOCALE=${locale}`
+		};
+		const rs = String(BOEBLINGEN.rs);
+		const election = { electionType: '6', date: '2024-06-09' };
+		for (const [form, message] of [
+			[{ ...election, meta: 'on' }, noGemeinde],
+			[{ rs, meta: 'on' }, noElection],
+			[{ rs, ...election }, noKind]
+		] as const) {
+			const res = await request.post('/daten/export', { form, headers });
+			expect(res.status()).toBe(400);
+			expect((await res.json()).message).toBe(message);
+		}
+		const res = await request.get('/api/wahlbezirke/99999999999/6', { headers });
+		expect(res.status()).toBe(404);
+		expect((await res.json()).message).toBe(noStations);
+	});
+
 test('the fixed link has every file and the sources', async ({ request }) => {
 	const res = await request.get('/daten/export/6/2024-06-09.zip');
 	expect(res.status()).toBe(200);

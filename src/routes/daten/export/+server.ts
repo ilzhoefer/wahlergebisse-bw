@@ -14,9 +14,9 @@ export const POST: RequestHandler = async ({ request }) => {
 	const electionType = Number(form.get('electionType'));
 	const date = form.get('date')?.toString();
 	if (rsList.length === 0 || !rsList.every(Number.isSafeInteger))
-		error(400, 'Mindestens eine Gemeinde muss ausgewählt werden');
+		error(400, m.export_error_no_gemeinde());
 	if (!isElectionTypeId(electionType) || !date || !isIsoDate(date))
-		error(400, 'Wahl muss ausgewählt werden');
+		error(400, m.export_error_no_election());
 
 	const wantMeta = form.get('meta') === 'on';
 	const wantAggregate = form.get('aggregate') === 'on';
@@ -25,7 +25,7 @@ export const POST: RequestHandler = async ({ request }) => {
 	const person = form.get('person') === 'on';
 
 	if (!wantMeta && !wantAggregate && !wantPs && !wantMetaPs) {
-		error(400, 'Mindestens eine Datenart muss ausgewählt werden');
+		error(400, m.export_error_no_kind());
 	}
 
 	const kinds: ExportKind[] = [];
