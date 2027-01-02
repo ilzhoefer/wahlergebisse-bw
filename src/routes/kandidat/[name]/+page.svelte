@@ -6,7 +6,8 @@
 	import PageMeta from '#lib/components/PageMeta.svelte';
 	import { fmtNum, fmtPct } from '#lib/map/breakdown.ts';
 	import { listOutcome } from '#lib/map/listJump.ts';
-	import { writeShareParams } from '#lib/map/shareUrl.ts';
+	import { writeLocalVoteParams, writeShareParams } from '#lib/map/shareUrl.ts';
+	import { BUERGERMEISTERWAHL } from '#lib/electionTypeId.ts';
 	import type { Candidacy, PersonHit } from '#lib/server/candidatePage.ts';
 	import * as m from '#lib/paraglide/messages.js';
 	import { formatDate as fmtDate } from '#lib/formatDate.ts';
@@ -22,6 +23,12 @@
 
 	/** The election on the map, focused on this candidacy's Gemeinde, Kreis or Wahlkreis. */
 	function electionHref(x: Candidacy) {
+		if (x.electionType === BUERGERMEISTERWAHL)
+			return `${resolve('/vor-ort')}?${writeLocalVoteParams({
+				art: 'buergermeister',
+				karte: 'ergebnis',
+				gebiet: x.placeRs
+			})}`;
 		const wahlkreis = x.electionType === 2 || x.electionType === 3;
 		return `${resolve('/')}?${writeShareParams({
 			wahl: x.electionType,
@@ -31,7 +38,8 @@
 	}
 
 	function placeHref(x: Candidacy) {
-		if (x.electionType === 6) return resolve('/gemeinde/[rs]', { rs: String(x.placeRs) });
+		if (x.electionType === 6 || x.electionType === BUERGERMEISTERWAHL)
+			return resolve('/gemeinde/[rs]', { rs: String(x.placeRs) });
 		return electionHref(x);
 	}
 
@@ -97,11 +105,16 @@
 						</tr>
 					</thead>
 					<tbody>
-						{#each c.candidacies as x (`${x.date}|${x.electionType}|${x.placeRs}|${x.listName}`)}
+						{#each c.candidacies as x, i (`${x.date}|${x.electionType}|${x.placeRs}|${x.listName}|${i}`)}
 							{const o = $derived(outcome(x))}
 							<tr>
-								<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- electionHref builds on resolve() -->
-								<td><a href={electionHref(x)}>{x.electionDescription} {fmtDate(x.date)}</a></td>
+								<td>
+									<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- electionHref builds on resolve() -->
+									<a href={electionHref(x)}>
+										{x.electionDescription}
+										{fmtDate(x.date)}{x.runoff ? ` (${m.local_vote_runoff()})` : ''}
+									</a>
+								</td>
 								<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- placeHref builds on resolve() -->
 								<td><a href={placeHref(x)}>{x.placeName}</a></td>
 								<td>{x.listName ?? '–'}</td>

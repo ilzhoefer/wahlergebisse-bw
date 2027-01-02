@@ -1,3 +1,24 @@
+/** Bürgermeisterwahlen or Bürgerentscheide of every Gemeinde and day in one file, one line per candidate or
+ * answer (/daten/export/vor-ort/<art>.csv). */
+export const LOCAL_VOTE_COLUMNS = [
+	'rs',
+	'cityName',
+	'date',
+	'title',
+	'runoff',
+	'question',
+	'complete',
+	'votesEligible',
+	'voters',
+	'invalidBallots',
+	'validBallots',
+	'quorum',
+	'quorumReached',
+	'option',
+	'voteCount',
+	'won'
+] as const;
+
 /**
  * The CSV files the Daten-Export endpoint produces — file name and column order. Shared with the
  * export page, which shows the names on its data-type cards and the columns in its preview.

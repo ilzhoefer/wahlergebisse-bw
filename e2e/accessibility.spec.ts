@@ -1,4 +1,11 @@
-import { BOEBLINGEN, GEMEINDERAT, candidatesOf, electionOf } from './support/data.ts';
+import {
+	BOEBLINGEN,
+	GEMEINDERAT,
+	GOEPPINGEN,
+	HERRENBERG,
+	candidatesOf,
+	electionOf
+} from './support/data.ts';
 import { ADMIN_STATE } from './support/env.ts';
 import { expect, scan, test } from './support/test.ts';
 
@@ -10,6 +17,9 @@ const PAGES = [
 	'/?wahl=2&datum=2025-02-23&modus=veraenderung',
 	'/?wahl=2&datum=2025-02-23&modus=briefwahl',
 	`/gemeinde/${BOEBLINGEN.rs}`,
+	`/gemeinde/${HERRENBERG.rs}`,
+	`/vor-ort?gebiet=${HERRENBERG.rs}`,
+	`/vor-ort?art=buergerentscheid&karte=beteiligung&gebiet=${GOEPPINGEN.rs}`,
 	`/kandidat/${encodeURIComponent(person)}`,
 	'/listenspringer',
 	'/daten',

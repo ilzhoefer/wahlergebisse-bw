@@ -19,6 +19,8 @@ import { getRegionBreakdowns, type RegionBreakdown } from '#lib/server/map/queri
 import { memo } from '#lib/server/queryCache.ts';
 import { getWahlbezirke, summarize, type WahlbezirkSummary } from '#lib/server/wahlbezirke.ts';
 import { votesCastOf } from '#lib/map/breakdown.ts';
+import { isLocalVote } from '#lib/electionTypeId.ts';
+import { getGemeindeLocalVotes, type LocalVote } from '#lib/server/localVotes.ts';
 import { rsPrefix } from '#lib/map/rs.ts';
 import { shortCityName } from '#lib/server/map/shareMeta.ts';
 import { WAEHLERVEREINIGUNGEN_FAMILY } from '#lib/server/scraper/partyFamily.ts';
@@ -78,6 +80,8 @@ export interface GemeindePage {
 	/** All elections on one time axis, for the page's "Entwicklung über alle Wahlen". */
 	overall: OverallTrend;
 	council: { date: string; members: CouncilMember[] } | null;
+	/** Bürgermeisterwahlen and Bürgerentscheide, which are in neither of the above. */
+	localVotes: { electionType: number; description: string; votes: LocalVote[] }[];
 }
 
 /** One party at the polling station ("Urne") and by post ("Brief"), in %. */
@@ -91,7 +95,7 @@ export interface PostParty {
 const POST_MAX_PARTIES = 8;
 
 /** Local elections first, then up to Europe — the order people look for them in. */
-const TYPE_ORDER = [6, 7, 8, 5, 4, 3, 2, 1, 9, 10];
+const TYPE_ORDER = [6, 8, 5, 4, 3, 2, 1, 10];
 /** A party appears in the trend once it reached this share in any election here. */
 const TREND_MIN_PCT = 3;
 const TREND_MAX_SERIES = 8;
@@ -107,7 +111,7 @@ async function load(db: Db, rs: number): Promise<GemeindePage | null> {
 
 	const p = electionResultAggregatePartyRegion;
 	const meta = electionResultAggregateMetaRegion;
-	const [partyRows, metaRows, types] = await Promise.all([
+	const [allPartyRows, allMetaRows, types, localVotes] = await Promise.all([
 		db
 			.select({
 				electionType: p.electionType,
@@ -130,8 +134,11 @@ async function load(db: Db, rs: number): Promise<GemeindePage | null> {
 			})
 			.from(meta)
 			.where(eq(meta.rs, rs)),
-		db.select().from(electionType)
+		db.select().from(electionType),
+		getGemeindeLocalVotes(db, rs)
 	]);
+	const partyRows = allPartyRows.filter((r) => !isLocalVote(r.electionType));
+	const metaRows = allMetaRows.filter((r) => !isLocalVote(r.electionType));
 
 	// The list vote is the highest votetype of an election: Zweitstimme where there are two, the
 	// single vote otherwise — so a Landtagswahl 2021 (one vote) lines up with 2026's Zweitstimme.
@@ -225,7 +232,12 @@ async function load(db: Db, rs: number): Promise<GemeindePage | null> {
 		kreis: regionName(Number(rsPrefix(rs, 4).padEnd(11, '0'))),
 		regierungsbezirk: regionName(Number(rsPrefix(rs, 2).padEnd(11, '0'))),
 		elections,
-		council: await getCouncil(db, rs)
+		council: await getCouncil(db, rs),
+		localVotes: [...new Set(localVotes.map((v) => v.electionType))].sort().map((type) => ({
+			electionType: type,
+			description: description(type),
+			votes: localVotes.filter((v) => v.electionType === type)
+		}))
 	};
 }
 

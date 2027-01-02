@@ -51,6 +51,7 @@
 	import {
 		lastMapView,
 		readShareParams,
+		writeLocalVoteParams,
 		writeShareParams,
 		levelOfRs,
 		type ShareState,
@@ -59,6 +60,7 @@
 	} from '#lib/map/shareUrl.ts';
 	import { resolve } from '$app/paths';
 	import { navigating, page } from '$app/state';
+	import { BUERGERENTSCHEID, isLocalVote } from '#lib/electionTypeId.ts';
 	import { goto } from '$app/navigation';
 	import { browser } from '$app/env';
 	import { rsPrefix, STUTTGART_RS, KREISFREIE_STADT_RS, NO_ELECTION_RS } from '#lib/map/rs.ts';
@@ -175,6 +177,11 @@
 	const electionLabelText = $derived(`${currentElectionDescription} ${formattedSelectedDate}`);
 
 	function onElectionChange(value: string) {
+		if (isLocalVote(Number(value))) {
+			const art = Number(value) === BUERGERENTSCHEID ? 'buergerentscheid' : 'buergermeister';
+			void goto(`${resolve('/vor-ort')}?${writeLocalVoteParams({ art, karte: 'ergebnis' })}`);
+			return;
+		}
 		selectedElectionType = Number(value);
 		selectedVoteType = '0';
 		// Only Bundestags-/Landtagswahl have Wahlkreise — fall back to Regierungsbezirk instead of
@@ -190,9 +197,16 @@
 		hoveredProps = undefined;
 	}
 
-	const electionOptions = $derived<SelectOption[]>(
-		data.electionTypes.map((t) => ({ value: String(t.electionType), label: t.electionDescription }))
-	);
+	const electionOptions = $derived<SelectOption[]>([
+		...data.electionTypes.map((t) => ({
+			value: String(t.electionType),
+			label: t.electionDescription
+		})),
+		...data.localVoteTypes.map((t) => ({
+			value: String(t),
+			label: t === BUERGERENTSCHEID ? m.local_vote_questions() : m.local_vote_mayors()
+		}))
+	]);
 	const dateOptions = $derived<SelectOption[]>(
 		datesForType.map((d) => ({ value: d, label: formatDate(d) }))
 	);

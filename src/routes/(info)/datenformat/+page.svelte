@@ -1,6 +1,7 @@
 <script lang="ts">
 	import * as m from '#lib/paraglide/messages.js';
-	import { EXPORT_FILES } from '#lib/csv-export/files.ts';
+	import { resolve } from '$app/paths';
+	import { EXPORT_FILES, LOCAL_VOTE_COLUMNS } from '#lib/csv-export/files.ts';
 
 	type FileKey = keyof typeof EXPORT_FILES;
 	type Column = (typeof EXPORT_FILES)[FileKey]['columns'][number];
@@ -33,6 +34,25 @@
 	};
 	const OVERRIDES: Partial<Record<FileKey, Partial<Record<Column, () => string>>>> = {
 		psByCandidate: { votePercent: m.datenformat_col_vote_percent_pct }
+	};
+
+	const LOCAL_VOTE_TEXT: Record<(typeof LOCAL_VOTE_COLUMNS)[number], () => string> = {
+		rs: m.datenformat_col_rs,
+		cityName: m.datenformat_col_city_name,
+		date: m.datenformat_col_local_date,
+		title: m.datenformat_col_local_title,
+		runoff: m.datenformat_col_local_runoff,
+		question: m.datenformat_col_local_question,
+		complete: m.datenformat_col_local_complete,
+		votesEligible: m.datenformat_col_votes_eligible,
+		voters: m.datenformat_col_voters,
+		invalidBallots: m.datenformat_col_invalid_ballots,
+		validBallots: m.datenformat_col_valid_ballots,
+		quorum: m.datenformat_col_local_quorum,
+		quorumReached: m.datenformat_col_local_quorum_reached,
+		option: m.datenformat_col_local_option,
+		voteCount: m.datenformat_col_vote_count,
+		won: m.datenformat_col_local_won
 	};
 
 	const FILES: { key: FileKey; label: () => string; text: () => string }[] = [
@@ -80,6 +100,34 @@
 		</table>
 	</div>
 {/each}
+
+<h2 id="vor-ort">{m.local_vote_kicker()}</h2>
+<p class="file-name">
+	<!-- eslint-disable svelte/no-navigation-without-resolve -- a file, built on resolve() -->
+	<a href="{resolve('/daten')}/export/vor-ort/buergermeister.csv" download>buergermeister.csv</a>,
+	<a href="{resolve('/daten')}/export/vor-ort/buergerentscheid.csv" download>
+		buergerentscheid.csv
+	</a>
+</p>
+<p>{m.datenformat_file_local()}</p>
+<div class="table-wrap">
+	<table>
+		<thead>
+			<tr>
+				<th>{m.datenformat_column()}</th>
+				<th>{m.datenformat_meaning()}</th>
+			</tr>
+		</thead>
+		<tbody>
+			{#each LOCAL_VOTE_COLUMNS as col (col)}
+				<tr>
+					<td class="col">{col}</td>
+					<td>{LOCAL_VOTE_TEXT[col]()}</td>
+				</tr>
+			{/each}
+		</tbody>
+	</table>
+</div>
 
 <style>
 	.file-name {

@@ -305,8 +305,17 @@ test.describe('several elections of one type on one day', () => {
 	});
 
 	test("a mayor's runoff is not added to the first round", async ({ page }) => {
-		const first = on(BUERGERMEISTER).find((e) => !e.title.startsWith('Stichwahl'))!;
-		const map = `wahl=7&datum=2022-10-16&ebene=Gemeinde&gebiet=${HERRENBERG.rs}`;
+		const first = on(BUERGERMEISTER).find((e) => !e.heldOn)!;
+		const runoff = on(BUERGERMEISTER).find((e) => e.heldOn)!;
+		/** The elections whose Wahlbezirke are stored. */
+		const counted = async () =>
+			(
+				await query<{ id: number }>(
+					(sql) => sql`SELECT DISTINCT r.election_id AS id FROM election_result_ps r
+						JOIN elections e ON e.rs = r.rs AND e.election_id = r.election_id
+						WHERE e.election_type = 7 AND e.date = '2022-10-16'`
+				)
+			).map((r) => r.id);
 		const swapNames = () =>
 			query(
 				(sql) => sql`UPDATE elections e SET election_name = o.election_name FROM elections o
@@ -317,15 +326,11 @@ test.describe('several elections of one type on one day', () => {
 		// As if an earlier crawl had picked the runoff: it has two candidates, the first round three.
 		await swapNames();
 		await crawl(page.request, first);
-		await openMap(page, map);
-		await expect(page.locator('.row')).toHaveCount(2);
+		expect(await counted()).toEqual([runoff.id]);
 
 		await swapNames();
 		await crawl(page.request, first);
-		await openMap(page, map);
-		const result = totals(first, [HERRENBERG]);
-		for (const name of result.votes.keys())
-			await expect(partyRow(page, name)).toContainText(pct(result.share(name)));
+		expect(await counted()).toEqual([first.id]);
 	});
 });
 

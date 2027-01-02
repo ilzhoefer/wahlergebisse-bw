@@ -6,11 +6,13 @@
 	import TrendChart from '#lib/components/TrendChart.svelte';
 	import PostSection from '#lib/components/PostSection.svelte';
 	import WahlbezirkSection from '#lib/components/WahlbezirkSection.svelte';
+	import LocalVoteCard from '#lib/components/LocalVoteCard.svelte';
 	import GemeindeTrend from '#lib/components/GemeindeTrend.svelte';
 	import SeatChart from '#lib/components/map/SeatChart.svelte';
 	import { fmtNum, fmtPct, missingStationsNote } from '#lib/map/breakdown.ts';
 	import { KREISFREIE_STADT_RS } from '#lib/map/rs.ts';
-	import { writeShareParams } from '#lib/map/shareUrl.ts';
+	import { writeLocalVoteParams, writeShareParams } from '#lib/map/shareUrl.ts';
+	import { BUERGERENTSCHEID } from '#lib/electionTypeId.ts';
 	import type { ElectionHistory } from '#lib/server/gemeinde.ts';
 	import * as m from '#lib/paraglide/messages.js';
 	import { formatDate as fmtDate } from '#lib/formatDate.ts';
@@ -30,6 +32,15 @@
 			gebiet: g.rs
 		})}`;
 	}
+
+	const localVoteHref = (type: number) =>
+		`${resolve('/vor-ort')}?${writeLocalVoteParams({
+			art: type === BUERGERENTSCHEID ? 'buergerentscheid' : 'buergermeister',
+			karte: 'ergebnis',
+			gebiet: g.rs
+		})}`;
+	/** Every section of the page, in its order. */
+	const sections = $derived([...g.elections, ...g.localVotes]);
 
 	const TOP_ROWS = 10;
 	/** Regional-, Kreistags-, Gemeinderatswahl: the ballot has local voter groups' lists, not only
@@ -84,7 +95,7 @@
 	const description = $derived(
 		m.gemeinde_meta_description({
 			name: g.name,
-			elections: g.elections.map((e) => e.description).join(', ')
+			elections: sections.map((e) => e.description).join(', ')
 		})
 	);
 </script>
@@ -106,17 +117,17 @@
 			{#if g.population}
 				<p class="sub">{m.gemeinde_population({ n: fmtNum(g.population) })}</p>
 			{/if}
-			{#if g.elections.length > 1}
+			{#if sections.length > 1}
 				<nav class="jump" aria-label={m.gemeinde_jump()}>
 					{#if hasOverall}<a href="#entwicklung">{m.gemeinde_overall_title()}</a>{/if}
-					{#each g.elections as e (e.electionType)}
+					{#each sections as e (e.electionType)}
 						<a href="#wahl-{e.electionType}">{e.description}</a>
 					{/each}
 				</nav>
 			{/if}
 		</section>
 
-		{#if g.elections.length === 0}
+		{#if sections.length === 0}
 			<p class="card">{m.gemeinde_no_data()}</p>
 		{/if}
 
@@ -320,6 +331,19 @@
 						{/each}
 					</div>
 				{/if}
+			</section>
+		{/each}
+
+		{#each g.localVotes as group (group.electionType)}
+			<section class="card" id="wahl-{group.electionType}">
+				<div class="section-head">
+					<h2>{group.description}</h2>
+					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- localVoteHref builds on resolve() -->
+					<a class="map-link" href={localVoteHref(group.electionType)}>{m.gemeinde_on_map()}</a>
+				</div>
+				{#each group.votes as vote (vote.electionId)}
+					<LocalVoteCard {vote} />
+				{/each}
 			</section>
 		{/each}
 	</main>
