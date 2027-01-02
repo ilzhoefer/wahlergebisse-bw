@@ -7,7 +7,7 @@
 
 	/** Promised in the text — the reverse proxy's log rotation must match. */
 	const LOG_RETENTION_DAYS = 14;
-	const AS_OF = '02.01.2027';
+	const AS_OF = '27.09.2026';
 </script>
 
 <svelte:head><title>{m.datenschutz_title()}</title></svelte:head>
@@ -34,11 +34,11 @@
 	<li>{m.datenschutz_cookie_locale()}</li>
 </ul>
 
-<h2>{m.datenschutz_map_title()}</h2>
-<p>{m.datenschutz_map()}</p>
+<h2>{m.datenschutz_osm_title()}</h2>
+<p>{m.datenschutz_osm()}</p>
 <p>
-	<a href="https://openfreemap.org/privacy/" rel="noopener" target="_blank">
-		{m.datenschutz_map_link()}
+	<a href="https://osmfoundation.org/wiki/Privacy_Policy" rel="noopener" target="_blank">
+		{m.datenschutz_osm_link()}
 	</a>
 </p>
 

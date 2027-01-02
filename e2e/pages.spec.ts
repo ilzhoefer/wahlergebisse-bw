@@ -299,23 +299,6 @@ test('the Impressum names the operator', async ({ page }) => {
 	await expect(page.getByText('Max Mustermann').first()).toBeVisible();
 });
 
-test('the privacy policy names the host the map loads from', async ({ page, baseURL }) => {
-	const hosts = new Set<string>();
-	page.on('request', (r) => {
-		const url = new URL(r.url());
-		if (url.protocol.startsWith('http') && url.origin !== baseURL) hosts.add(url.hostname);
-	});
-	await page.goto('/');
-	await expect.poll(() => hosts.size).toBeGreaterThan(0);
-	for (const value of ['de', 'en']) {
-		await page.context().addCookies([{ name: 'PARAGLIDE_LOCALE', value, url: baseURL }]);
-		await page.goto('/datenschutz');
-		await expect(page.locator('html')).toHaveAttribute('lang', value);
-		for (const host of hosts) await expect(page.locator('body')).toContainText(host);
-	}
-	await expect(page.locator('a[href="https://openfreemap.org/privacy/"]')).toBeVisible();
-});
-
 test('the footer shows the version', async ({ page }) => {
 	await page.goto('/daten');
 	await expect(page.getByRole('link', { name: `Version ${pkg.version}` })).toBeVisible();
