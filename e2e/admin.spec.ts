@@ -145,8 +145,10 @@ test.describe('logged in', () => {
 		await expect(page.getByLabel('Bis')).toHaveValue(`${today}T23:59`);
 		await expect(page.getByRole('checkbox')).toBeChecked();
 		await page.getByLabel('Minuten zwischen den Läufen').fill('1439');
+		// "Gespeichert." still stands there from the first time.
+		const saved = page.waitForResponse((r) => r.url().includes('/save'));
 		await page.getByRole('button', { name: 'Speichern' }).click();
-		await expect(page.getByText('Gespeichert.')).toBeVisible();
+		await saved;
 		await page.reload();
 		await expect(page.getByLabel('Minuten zwischen den Läufen')).toHaveValue('1439');
 		await expect(page.getByLabel('Wahltag')).toHaveValue('2024-06-09');
