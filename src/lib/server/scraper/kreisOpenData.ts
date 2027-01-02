@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNotNull, like, ne, or, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, like, sql } from 'drizzle-orm';
 import type { db as DbType } from '#lib/server/db/index.ts';
 import {
 	elections,
@@ -10,6 +10,7 @@ import {
 } from '#lib/server/db/schema.ts';
 import { BASE, formatDateForUrl, padAgs, parseJson, type Logger } from './client';
 import { getElectionIds } from './elections';
+import { OPEN_DATA_PS_ID } from './openDataStation';
 
 type Db = typeof DbType;
 
@@ -20,8 +21,6 @@ export const POSTAL_ELSEWHERE_MARKER = 'Briefwahl zentral ausgezählt';
 /** Below this share of voters with a Wahlschein, a Gemeinde's postal votes are evidently counted
  * elsewhere (Gemeinden that count their own typically have 30–50 %). */
 const POSTAL_SHARE_THRESHOLD = 0.05;
-/** The single synthetic "polling station" an imported Gemeinde gets (real ones are komm.one ids). */
-const OPEN_DATA_PS_ID = 0;
 
 interface OpenDataIndex {
 	csvs: { wahl: string; ebene: string; url: string }[];
@@ -72,27 +71,23 @@ export async function importKreisOpenData(
 	date: string,
 	log: Logger
 ) {
-	// Not covered by a row this import wrote itself: it has the synthetic station, or no station at all
-	// after resetElectionData.
+	// Covered once it has Wahlbezirke of its own. Being listed isn't enough, that happens long before there
+	// are any. The synthetic station of an earlier import stays, and is kept up to date, until the
+	// Gemeinde's own result replaces it (see getResultsCity).
 	const covered = new Set(
 		(
-			await db
-				.selectDistinct({ rs: elections.rs })
-				.from(elections)
-				.leftJoin(
-					pollingStations,
-					and(
-						eq(pollingStations.electionId, elections.electionId),
-						eq(pollingStations.rs, elections.rs)
-					)
-				)
-				.where(
-					and(
-						eq(elections.date, date),
-						or(isNotNull(elections.resultId), ne(pollingStations.psId, OPEN_DATA_PS_ID))
-					)
-				)
-		).map((r) => r.rs)
+			(await db.execute(sql`
+				SELECT e.rs::text AS rs
+				FROM elections e
+				LEFT JOIN polling_stations p ON p.rs = e.rs AND p.election_id = e.election_id
+				LEFT JOIN election_result_ps r ON r.rs = p.rs AND r.election_id = p.election_id
+					AND r.ps_id = p.ps_id
+				WHERE e.date = ${date}
+				GROUP BY e.rs
+				HAVING bool_or(r.ps_id <> ${OPEN_DATA_PS_ID})
+					OR bool_and(p.ps_id <> ${OPEN_DATA_PS_ID}) -- null without any station
+			`)) as unknown as { rs: string }[]
+		).map((r) => Number(r.rs))
 	);
 	const missing = cityList.filter((c) => !covered.has(c.rs) && c.name);
 	if (missing.length === 0)
@@ -118,7 +113,7 @@ export async function importKreisOpenData(
 			);
 			continue;
 		}
-		const kreisElections = (await getElectionIds(Number(kreisAgs), date)) ?? [];
+		const kreisElections = (await getElectionIds(Number(kreisAgs), date, log)) ?? [];
 
 		for (const csv of csvs) {
 			// Some Kreise publish the CSV but list no elections in their own termin.json — then use the
@@ -216,7 +211,9 @@ async function landeslisten(db: Db, date: string, wahl: string): Promise<Map<num
 				like(elections.electionName, `${wahl}%`),
 				eq(electionParty.votetypeId, 1),
 				// Not the lists this import wrote itself, which may carry its placeholder names.
-				isNotNull(elections.resultId)
+				isNotNull(elections.resultId),
+				sql`NOT EXISTS (SELECT 1 FROM ${pollingStations} p WHERE p.rs = ${elections.rs}
+					AND p.election_id = ${elections.electionId} AND p.ps_id = ${OPEN_DATA_PS_ID})`
 			)
 		);
 	return new Map(rows.map((r) => [r.partyId, r]));

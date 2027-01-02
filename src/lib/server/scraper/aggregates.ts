@@ -14,6 +14,7 @@ import {
 	electionResultAggregatePartyDistrict
 } from '#lib/server/db/schema.ts';
 import type { Logger } from './client';
+import { inTransaction } from './transaction';
 
 type Db = typeof DbType;
 
@@ -105,11 +106,45 @@ interface DistrictMetaRow {
 	votesCast: string | null;
 }
 
+/** Stadtbezirke of Stuttgart (first digits of a Wahlbezirk's name) in Wahlkreis 258; the others are in 259. */
+const STUTTGART_258 = /^(001|002|004|005|007|009|011|012|016|017|020)/;
+
+/**
+ * Stuttgart's stations that `updateMappingStuttgart` has no Wahlkreis for (a Bundestagswahl without a
+ * boundary file, a postal district nobody assigned) still tell it by their name. Only in a
+ * Bundestagswahl: in a Landtagswahl the city has four other Wahlkreise, which come with the import.
+ */
+async function resolveStuttgartByName(
+	db: Db,
+	type: number,
+	date: string,
+	rows: DistrictMetaRow[],
+	districtIds: (number | null)[]
+) {
+	if (type !== 2) return;
+	const open = rows.flatMap((r, i) =>
+		r.rs === STUTTGART_RS && districtIds[i] === null ? [i] : []
+	);
+	if (open.length === 0) return;
+	const stations = await db
+		.select({
+			electionId: pollingStations.electionId,
+			psId: pollingStations.psId,
+			name: pollingStations.name
+		})
+		.from(pollingStations)
+		.where(and(eq(pollingStations.rs, STUTTGART_RS), eq(pollingStations.date, date)));
+	const nameOf = new Map(stations.map((s) => [`${s.electionId}:${s.psId}`, s.name ?? '']));
+	for (const i of open) {
+		const name = nameOf.get(`${rows[i].electionId}:${rows[i].psId}`) ?? '';
+		if (/^\d{3}/.test(name)) districtIds[i] = STUTTGART_258.test(name) ? 258 : 259;
+	}
+}
+
 /**
  * Port of the Wahlkreis (voting district) branch of `update_aggregate_party`, only run for Bundestags-
- * (2) and Landtagswahlen (3). Only Stuttgart's district mapping is auto-populated by this crawler (via
- * `updateMappingStuttgart`); every other municipality's mapping comes from a manual statewide import
- * that's assumed to already be in `election_vote_district_mapping` — see the Phase 3 plan findings.
+ * (2) and Landtagswahlen (3), from the assignments in `election_vote_district_mapping`. Stations without
+ * one are left out: guessing would put their votes into a Wahlkreis they have nothing to do with.
  */
 async function updateAggregateDistrict(db: Db, type: number, date: string, log: Logger) {
 	const mapping = await db
@@ -162,44 +197,17 @@ async function updateAggregateDistrict(db: Db, type: number, date: string, log: 
 			: (rsMapping.get(row.rs) ?? null)
 	);
 
-	const unresolvedCount = districtIds.filter((d) => d === null).length;
-	if (unresolvedCount > 0) {
-		// Faithfully replicates the R original's `selected_results_meta_dis$election_id[1]` — the first
-		// row's election_id across the *entire* statewide result set, not just the unresolved rows. This
-		// only works because in practice the only unresolved rows are Stuttgart's (see plan findings).
-		const fallbackElectionId = metaRows[0].electionId;
-		const stuttgartStations = await db
-			.select({ psId: pollingStations.psId, name: pollingStations.name })
-			.from(pollingStations)
-			.where(
-				and(
-					eq(pollingStations.rs, STUTTGART_RS),
-					eq(pollingStations.electionId, fallbackElectionId),
-					eq(pollingStations.date, date)
-				)
-			);
-		const nameByPsId = new Map(stuttgartStations.map((s) => [s.psId, s.name ?? '']));
-		const specialPrefixes = [
-			'001',
-			'002',
-			'004',
-			'005',
-			'007',
-			'009',
-			'011',
-			'012',
-			'016',
-			'017',
-			'020'
-		];
+	await resolveStuttgartByName(db, type, date, metaRows, districtIds);
 
-		for (let i = 0; i < districtIds.length; i++) {
-			if (districtIds[i] !== null) continue;
-			const name = nameByPsId.get(metaRows[i].psId) ?? '';
-			districtIds[i] = specialPrefixes.some((p) => name.startsWith(p)) ? 258 : 259;
-		}
-		log(`${unresolvedCount} Wahlbezirke ohne Wahlkreis-Zuordnung, über Bezirksnamen aufgelöst`);
-	}
+	const unresolved = metaRows.filter((_, i) => districtIds[i] === null);
+	if (unresolved.length > 0)
+		log(
+			`${new Set(unresolved.map((r) => `${r.rs}:${r.psId}`)).size} Wahlbezirke in ` +
+				`${new Set(unresolved.map((r) => r.rs)).size} Gemeinden ohne Wahlkreis-Zuordnung, ` +
+				'fehlen in den Wahlkreis-Ergebnissen',
+			undefined,
+			'warn'
+		);
 
 	const districtByPsKey = new Map<string, number>();
 	const metaGroups = new Map<
@@ -329,7 +337,17 @@ async function updateAggregateDistrict(db: Db, type: number, date: string, log: 
 }
 
 /** Port of `update_aggregate_party`. */
-export async function updateAggregateParty(
+export function updateAggregateParty(
+	db: Db,
+	date: string,
+	electionTypeId: number,
+	override: boolean,
+	log: Logger
+) {
+	return inTransaction(db, (tx) => aggregate(tx, date, electionTypeId, override, log));
+}
+
+async function aggregate(
 	db: Db,
 	date: string,
 	electionTypeId: number,

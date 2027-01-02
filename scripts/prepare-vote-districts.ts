@@ -27,9 +27,8 @@
  *   `btw21_wkr_gemeinden_utf8.csv`) into the same RS/Nummer shape as the 2025 file — AGS is derived by
  *   dropping the 4-digit Gemeindeverband segment out of its 12-digit RS column.
  * - Landtagswahl 2016 and 2021: `LTWahlkreise2021-BW-wkr_kr_gem_utf8.csv`, downloaded from
- *   statistik-bw.de (https://www.statistik-bw.de/service/karten-und-atlanten/wahlkreiskarten/) — BW's
- *   Landtags-Wahlkreise haven't been redrawn since 1996, so the 2021 assignment is reused for the 2016
- *   election too. Already keyed by AGS ("Gemeindekennziffer") directly.
+ *   statistik-bw.de (https://www.statistik-bw.de/service/karten-und-atlanten/wahlkreiskarten/). The 2016
+ *   assignment is the same but for the two Gemeinden it marks as moved since (see below). Already keyed by AGS ("Gemeindekennziffer") directly.
  *
  * Stuttgart is excluded from every output file: it alone is handled dynamically, per polling station, by
  * `updateMappingStuttgart`.
@@ -130,7 +129,7 @@ const btw21 = resolve(
 );
 write('2021-09-26.json', btw21);
 
-// --- Landtagswahl 2021 (also reused for 2016 — see module doc) ---
+// --- Landtagswahl 2021, and 2016 from it ---
 const ltw21 = resolve(
 	parseSemicolonCsv('LTWahlkreise2021-BW-wkr_kr_gem_utf8.csv').map((r) => ({
 		ags: Number(r['Gemeindekennziffer']),
@@ -139,6 +138,12 @@ const ltw21 = resolve(
 	}))
 );
 write('2021-03-14.json', ltw21);
-write('2016-03-13.json', ltw21);
+// The file's footnote: Hirrlingen and Starzach were "vom WK 62 Tübingen nach WK 63 Balingen verschoben"
+// (Landtag Drucksache 16/6692, 2019).
+const MOVED_TO_BALINGEN = [84165003018, 84165003050];
+write(
+	'2016-03-13.json',
+	ltw21.map((r) => (MOVED_TO_BALINGEN.includes(r.rs) ? { ...r, districtId: 62 } : r))
+);
 
 await client.end();
