@@ -9,19 +9,37 @@ import {
 	LEONBERG,
 	OPEN_DATA_GEMEINDE,
 	SEATS,
+	SUFFIXED,
 	GEMEINDEN,
+	ELECTIONS,
 	candidatesOf,
 	electionOf,
 	elected,
 	stationResult,
 	totals,
-	onlyBallots
+	onlyBallots,
+	type Election,
+	type Gemeinde
 } from './support/data.ts';
-import { expect, pct, scan, test } from './support/test.ts';
+import { expect, openMap, partyRow, pct, scan, test } from './support/test.ts';
 
 const gr24 = electionOf(GEMEINDERAT, '2024-06-09');
+/** The votes of each candidate of a list in one Gemeinde. */
+function personalVotes(e: Election, gemeinde: Gemeinde, list: number) {
+	const votes = new Map<string, number>();
+	for (const s of gemeinde.stations)
+		for (const c of stationResult(e, gemeinde, s, 0).lists[list].candidates)
+			votes.set(c.name, (votes.get(c.name) ?? 0) + c.votes);
+	return votes;
+}
 /** Last on the CDU's ballot and first by votes, see PERSONAL_WEIGHT. */
-const jumper = candidatesOf(BOEBLINGEN, 0, gr24.lists)[5];
+const ballot = candidatesOf(BOEBLINGEN, 0, gr24.lists);
+const jumper = ballot[5];
+/** Someone's place on the CDU's list by personal votes. */
+function rankOf(name: string) {
+	const votes = personalVotes(gr24, BOEBLINGEN, 0);
+	return 1 + [...votes.values()].filter((v) => v > votes.get(name)!).length;
+}
 
 test.describe('Gemeinde page', () => {
 	test.beforeEach(({ page }) => page.goto(`/gemeinde/${BOEBLINGEN.rs}`));
@@ -205,7 +223,11 @@ test.describe('Wahlbezirke on the Gemeinde page', () => {
 	test('are left out where there is nothing to compare', async ({ page }) => {
 		// Two in-person districts: a table, but no strongest and weakest.
 		await page.goto(`/gemeinde/${LEONBERG.rs}`);
-		await expect(section(page).getByRole('button', { name: /^Alle 3 Wahlbezirke/ })).toBeVisible();
+		await expect(
+			section(page).getByRole('button', {
+				name: new RegExp(`^Alle ${LEONBERG.stations.length} Wahlbezirke`)
+			})
+		).toBeVisible();
 		await expect(section(page).locator('.spread')).toHaveCount(0);
 		// Its Landkreis only published the result of the whole Gemeinde.
 		await page.goto(`/gemeinde/${OPEN_DATA_GEMEINDE.rs}`);
@@ -242,16 +264,65 @@ test('a Gemeinde without results says so, an unknown one is a 404', async ({ pag
 	expect((await page.goto('/gemeinde/99999999999'))!.status()).toBe(404);
 });
 
+test("a 404 is in the visitor's language", async ({ page, baseURL }) => {
+	for (const [locale, gemeinde, candidate] of [
+		['de', 'Gemeinde nicht gefunden', 'Keine Kandidatur unter diesem Namen gefunden'],
+		['en', 'Municipality not found', 'No candidacy found under this name']
+	]) {
+		// What the language switch sets.
+		await page.context().addCookies([{ name: 'PARAGLIDE_LOCALE', value: locale, url: baseURL! }]);
+		for (const [path, text] of [
+			['/gemeinde/99999999999', gemeinde],
+			['/gemeinde/x', gemeinde],
+			['/kandidat/niemand', candidate]
+		]) {
+			expect((await page.goto(path))!.status()).toBe(404);
+			await expect(page.getByText(text)).toBeVisible();
+		}
+	}
+});
+
+test.describe('west of Greenwich', () => {
+	test.use({ timezoneId: 'America/New_York' });
+
+	test('an election keeps its date', async ({ page }) => {
+		await page.goto('/listenspringer');
+		const dates = page.getByLabel('Wahl', { exact: true });
+		// The address only changes once the browser has taken over the page from the server.
+		await expect(async () => {
+			await dates.selectOption('2019-05-26');
+			await expect(page).toHaveURL(/datum=2019-05-26/, { timeout: 500 });
+		}).toPass();
+		await expect(dates.locator('option:checked')).toHaveText('26.05.2019');
+		await page.goto(`/gemeinde/${BOEBLINGEN.rs}`);
+		const council = page.locator('#wahl-6');
+		await expect(async () => {
+			await council.getByRole('button', { name: 'Stimmen' }).click();
+			await expect(council.getByRole('button', { name: 'Stimmen' })).toHaveAttribute(
+				'aria-pressed',
+				'true',
+				{ timeout: 500 }
+			);
+		}).toPass();
+		await expect(council).toContainText('Ergebnis vom 09.06.2024');
+	});
+});
+
 test.describe('candidate page', () => {
 	test.beforeEach(({ page }) => page.goto(`/kandidat/${encodeURIComponent(jumper)}`));
 
 	test('lists both candidacies', async ({ page }) => {
 		await expect(page.getByRole('heading', { level: 1, name: jumper })).toBeVisible();
-		await expect(page.getByText('2 Kandidatur(en), davon 2 × gewählt')).toBeVisible();
+		// Gemeinderatswahl 2019 and 2024, in the same place on the same list.
+		const councils = ELECTIONS.filter((e) => e.type === GEMEINDERAT);
+		const won = councils.filter((e) => elected(e, [BOEBLINGEN]).some((m) => m.name === jumper));
+		await expect(
+			page.getByText(`${councils.length} Kandidatur(en), davon ${won.length} × gewählt`)
+		).toBeVisible();
 		const row = page.getByRole('row').filter({ hasText: '09.06.2024' });
 		await expect(row).toContainText('Böblingen');
 		await expect(row).toContainText('CDU');
-		await expect(row).toContainText('Platz 6 → 1');
+		await expect(row).toContainText(`Platz ${ballot.indexOf(jumper) + 1} → ${rankOf(jumper)}`);
 	});
 
 	test('finds another person', async ({ page }) => {
@@ -260,6 +331,36 @@ test.describe('candidate page', () => {
 		await page.getByRole('option', { name: new RegExp(other) }).click();
 		await expect(page.getByRole('heading', { level: 1, name: other })).toBeVisible();
 	});
+});
+
+test('father and son have a page each', async ({ page }) => {
+	const { place, list, names } = SUFFIXED;
+	const [father, son, known] = names;
+	const row = page.getByRole('row').filter({ hasText: '09.06.2024' });
+	const votes = personalVotes(gr24, place, list);
+	for (const name of [father, son]) {
+		await page.goto(`/kandidat/${encodeURIComponent(name)}`);
+		await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
+		await expect(row).toHaveCount(1);
+		await expect(row).toContainText(votes.get(name)!.toLocaleString('de-DE'));
+	}
+	// Links without the suffix still find whoever is the only one it can mean.
+	await page.goto(`/kandidat/${encodeURIComponent(known.replace(' jun.', ''))}`);
+	await expect(page.getByRole('heading', { level: 1, name: known })).toBeVisible();
+	await page.goto(`/kandidat/${encodeURIComponent(father.replace(' sen.', ''))}`);
+	await expect(page.getByText('Keine Kandidatur unter diesem Namen gefunden')).toBeVisible();
+});
+
+test('a Landkreis shows the seats of its Kreistag', async ({ page }) => {
+	const kt = electionOf(KREISTAG, '2024-06-09');
+	const kreis = kt.gemeinden.filter((g) => String(g.rs).startsWith('8115'));
+	const members = elected(kt, kreis);
+	await openMap(page, 'wahl=5&datum=2024-06-09&gebiet=81150000000');
+	await expect(page.getByText(new RegExp(`^\\s*Sitze\\s*${members.length}\\s*$`))).toBeVisible();
+	for (const { name } of kt.lists) {
+		const seats = members.filter((m) => m.list === name).length;
+		await expect(partyRow(page, name).locator('.seats')).toHaveText(seats ? [String(seats)] : []);
+	}
 });
 
 test('Kreistag candidates are marked as elected', async ({ page }) => {

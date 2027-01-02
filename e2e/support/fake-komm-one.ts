@@ -195,7 +195,6 @@ const overrides = new Map<string, unknown>();
 const port = Number(process.argv[2] ?? 4010);
 createServer(async (req, res) => {
 	const path = req.url ?? '';
-	if (path === '/') return res.end('ok'); // Playwright waits for this
 	if (req.method === 'DELETE') {
 		overrides.clear();
 		return res.end();
@@ -206,6 +205,7 @@ createServer(async (req, res) => {
 		overrides.set(path, JSON.parse(sent));
 		return res.end();
 	}
+	if (path === '/') return res.end('ok'); // Playwright waits for this
 	const body = overrides.has(path) ? overrides.get(path) : answer(path);
 	if (body === null) return res.writeHead(404).end();
 	res.setHeader('Content-Type', typeof body === 'string' ? 'text/plain' : 'application/json');
