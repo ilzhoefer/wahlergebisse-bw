@@ -301,7 +301,18 @@ export const ELECTIONS: Election[] = [
 		gemeinden: [GEMEINDEN[3]],
 		votetypes: ONE_VOTE,
 		swing: e.lists.map(() => 0)
-	}))
+	})),
+	{
+		// Named after the Ortschaft only, as some are: "Musterweiler - Herrenberg".
+		id: 63,
+		type: ORTSCHAFTSRAT,
+		date: '2024-06-09',
+		title: 'Musterweiler',
+		gemeinden: [GEMEINDEN[3]],
+		lists: [LOCAL[4], PARTIES[0]],
+		votetypes: ONE_VOTE,
+		swing: [0, 0]
+	}
 ];
 
 /** Crawled before the specs run. The Europawahl is left for the spec that crawls through the admin page,

@@ -1,4 +1,4 @@
-import { and, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import { crawlRun, electionResult, elections } from '#lib/server/db/schema.ts';
 import { runCrawl } from '#lib/server/scraper/runCrawl.ts';
@@ -33,7 +33,21 @@ export interface CrawlState {
 	/** `rs -> CityStatus`, for the admin map view: the current step's while running (see
 	 * `createCityStatusTracker`), the whole run's once it has ended (see `outcomes` below). */
 	cityStatus: Record<number, CityStatus>;
+	/** Set while this is one of several days crawled one after the other (see `startCrawlAllDates`);
+	 * `status` stays 'running' until the last one has ended. */
+	batch: { index: number; total: number; failed: string[] } | null;
 }
+
+interface CrawlRequest {
+	date: string;
+	electionTypeId: number;
+	/** How many cities to process concurrently; clamped to [1, maxParallelism()] regardless of input. */
+	parallel?: number;
+	/** Deletes this election's previously fetched data before re-crawling — see `resetElectionData`. */
+	fullRun?: boolean;
+}
+
+type StartResult = { started: true } | { started: false; reason: 'already_running' | 'no_dates' };
 
 const MAX_LOG_LINES = 500;
 
@@ -84,36 +98,94 @@ export function isCrawlRunning(): boolean {
 }
 
 /** Reason codes are translated client-side via paraglide messages, not localized here on the server. */
-export async function startCrawl(params: {
-	date: string;
-	electionTypeId: number;
-	/** How many cities to process concurrently; clamped to [1, maxParallelism()] regardless of input. */
-	parallel?: number;
-	/** Deletes this election's previously fetched data before re-crawling — see `resetElectionData`. */
-	fullRun?: boolean;
-}): Promise<{ started: true } | { started: false; reason: 'already_running' }> {
-	if (!acquireTaskLock()) {
-		return { started: false, reason: 'already_running' };
+export async function startCrawl(params: CrawlRequest): Promise<StartResult> {
+	if (!acquireTaskLock()) return { started: false, reason: 'already_running' };
+
+	// If anything up to the background task throws, the lock must still be released, or every future
+	// attempt would fail with "already_running" until the server restarts.
+	let run: () => Promise<void>;
+	try {
+		run = await prepareRun(params, null);
+	} catch (err) {
+		releaseTaskLock();
+		throw err;
+	}
+	// Fire-and-forget: the HTTP request that triggered this returns immediately, progress is polled via SSE.
+	void run().finally(() => {
+		releaseTaskLock();
+		notify();
+	});
+	return { started: true };
+}
+
+/**
+ * Crawls every known day of one election type, newest first, each as a run of its own (crawl_run) that
+ * only visits the Gemeinden that voted then. For the types in LOCAL_VOTE_TYPES, which have hundreds of
+ * days with one or two Gemeinden each. A day that fails doesn't stop the others.
+ */
+export async function startCrawlAllDates(
+	params: Pick<CrawlRequest, 'electionTypeId' | 'parallel'>
+): Promise<StartResult> {
+	if (!acquireTaskLock()) return { started: false, reason: 'already_running' };
+
+	const failed: string[] = [];
+	let dates: string[];
+	let first: () => Promise<void>;
+	const prepare = (i: number) =>
+		prepareRun({ ...params, date: dates[i] }, { index: i + 1, total: dates.length, failed });
+	try {
+		const rows = await db
+			.selectDistinct({ date: elections.date })
+			.from(elections)
+			.where(and(eq(elections.electionType, params.electionTypeId), isNotNull(elections.date)))
+			.orderBy(desc(elections.date));
+		dates = rows.map((r) => r.date!);
+		if (dates.length === 0) {
+			releaseTaskLock();
+			return { started: false, reason: 'no_dates' };
+		}
+		first = await prepare(0);
+	} catch (err) {
+		releaseTaskLock();
+		throw err;
 	}
 
+	void (async () => {
+		try {
+			for (let i = 0; i < dates.length; i++) {
+				await (i === 0 ? first : await prepare(i))();
+			}
+		} catch (err) {
+			// The next run could not even be recorded: the database is gone, so are the remaining days.
+			console.error('crawl of all dates stopped:', err);
+			if (current) {
+				current.status = 'error';
+				current.error = err instanceof Error ? err.message : String(err);
+			}
+		} finally {
+			releaseTaskLock();
+			notify();
+		}
+	})();
+	return { started: true };
+}
+
+/** Records a run and makes it the current one; the returned function does the crawl. That one never
+ * throws: a failure ends up in the run's row and state. The caller holds the task lock. */
+async function prepareRun(
+	params: CrawlRequest,
+	batch: CrawlState['batch']
+): Promise<() => Promise<void>> {
 	const parallel = Math.min(
 		Math.max(1, Math.floor(params.parallel ?? DEFAULT_PARALLEL)),
 		maxParallelism()
 	);
 
-	// Everything from here until the background IIFE is synchronous setup — if any of it throws, the
-	// lock must still be released, or every future attempt would fail with "already_running" forever
-	// until the server restarts (the background task's own `finally` never gets a chance to run).
-	let row: typeof crawlRun.$inferSelect;
-	try {
-		[row] = await db
-			.insert(crawlRun)
-			.values({ electionType: params.electionTypeId, date: params.date, status: 'running' })
-			.returning();
-	} catch (err) {
-		releaseTaskLock();
-		throw err;
-	}
+	const [row] = await db
+		.insert(crawlRun)
+		.values({ electionType: params.electionTypeId, date: params.date, status: 'running' })
+		.returning();
+	const moreToCome = batch !== null && batch.index < batch.total;
 
 	const cityStatusTracker = createCityStatusTracker();
 	// The tracker starts over with every step; the whole run's outcome is worked out at the end, and
@@ -129,7 +201,8 @@ export async function startCrawl(params: {
 		startedAt: row.startedAt.toISOString(),
 		finishedAt: null,
 		progress: EMPTY_PROGRESS,
-		cityStatus: cityStatusTracker.status
+		cityStatus: cityStatusTracker.status,
+		batch
 	};
 	notify();
 
@@ -156,8 +229,7 @@ export async function startCrawl(params: {
 		notify();
 	};
 
-	// Fire-and-forget: the HTTP request that triggered this returns immediately, progress is polled via SSE.
-	void (async () => {
+	return async () => {
 		try {
 			await runCrawl(
 				db,
@@ -165,7 +237,8 @@ export async function startCrawl(params: {
 					date: params.date,
 					electionTypeId: params.electionTypeId,
 					parallel,
-					fullRun: params.fullRun ?? false
+					fullRun: params.fullRun ?? false,
+					knownOnly: batch !== null
 				},
 				log
 			);
@@ -173,7 +246,7 @@ export async function startCrawl(params: {
 			const runStatus = await outcomes(params.date, params.electionTypeId, visited);
 			const finishedAt = new Date();
 			if (current?.runId === row.id) {
-				current.status = 'done';
+				current.status = moreToCome ? 'running' : 'done';
 				current.finishedAt = finishedAt.toISOString();
 				current.cityStatus = runStatus;
 			}
@@ -188,8 +261,9 @@ export async function startCrawl(params: {
 			);
 			const message = err instanceof Error ? err.message : String(err);
 			const finishedAt = new Date();
+			batch?.failed.push(params.date);
 			if (current?.runId === row.id) {
-				current.status = 'error';
+				current.status = moreToCome ? 'running' : 'error';
 				current.error = message;
 				current.finishedAt = finishedAt.toISOString();
 				current.cityStatus = runStatus;
@@ -201,11 +275,6 @@ export async function startCrawl(params: {
 				// Often the database itself is what failed. Nothing awaits this function, so an error
 				// from here would end the whole process.
 				.catch((e) => console.error(`crawl ${row.id}: could not store that it failed:`, e));
-		} finally {
-			releaseTaskLock();
-			notify();
 		}
-	})();
-
-	return { started: true };
+	};
 }

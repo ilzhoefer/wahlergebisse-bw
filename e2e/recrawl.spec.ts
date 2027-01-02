@@ -326,6 +326,56 @@ test.describe('several elections of one type on one day', () => {
 	});
 });
 
+test('an election named after the Ortschaft only is an Ortschaftsratswahl', async ({ page }) => {
+	const weiler = electionOf(ORTSCHAFTSRAT, '2024-06-09');
+	await crawl(page.request, weiler);
+	await openMap(page, `wahl=8&datum=2024-06-09&ebene=Gemeinde&gebiet=${HERRENBERG.rs}`);
+	const result = totals(weiler, [HERRENBERG]);
+	for (const name of result.votes.keys())
+		await expect(partyRow(page, name)).toContainText(pct(result.share(name)));
+});
+
+test('all days of a Bürgermeisterwahl are crawled in one go, also after one failed', async ({
+	page
+}) => {
+	const newest = electionOf(BUERGERMEISTER, '2023-10-15');
+	// Not even an entry: the crawl of that day, the first of the two, ends with an error.
+	await kommOneAnswers(overviewOf(newest, BOEBLINGEN), { tabelle: { zeilen: [null] } });
+	const [{ last }] = await query<{ last: number }>(
+		(sql) => sql`SELECT coalesce(max(id), 0) AS last FROM crawl_run`
+	);
+
+	await page.goto('/admin');
+	await page.getByLabel('Wahlart').selectOption({ label: 'Gemeinderatswahl' });
+	await expect(page.getByRole('button', { name: /^Alle \d+ Termine/ })).toHaveCount(0);
+	await page.getByLabel('Wahlart').selectOption({ label: 'Bürgermeisterwahl' });
+	await page.getByRole('button', { name: /Termine aktualisieren/ }).click();
+	await page.getByRole('button', { name: 'Alle 2 Termine abrufen' }).click({ timeout: 30_000 });
+	await expect(page.getByText('Fehlgeschlagen: 15.10.2023')).toBeVisible({ timeout: 30_000 });
+	await expect(page.getByText(/abgeschlossen in/)).toBeVisible({ timeout: 30_000 });
+	await expect(page.getByText('2/2', { exact: true })).toBeVisible();
+
+	// Each day is a run of its own, and only asks the Gemeinden that voted.
+	const runs = await query(
+		(sql) => sql`SELECT date::text, status, city_status AS cities FROM crawl_run
+			WHERE id > ${last} ORDER BY id`
+	);
+	expect(runs).toEqual([
+		{ date: '2023-10-15', status: 'error', cities: { [BOEBLINGEN.rs]: 'skipped' } },
+		{ date: '2022-10-16', status: 'done', cities: { [HERRENBERG.rs]: 'done' } }
+	]);
+});
+
+test('all days in one go are refused for a statewide election and as a full reload', async ({
+	request
+}) => {
+	for (const data of [
+		{ allDates: true, electionTypeId: BUNDESTAG },
+		{ allDates: true, electionTypeId: BUERGERMEISTER, fullRun: true }
+	])
+		expect((await request.post('/admin/crawl', { data })).status()).toBe(400);
+});
+
 test('stations counted only later are fetched again', async ({ page }) => {
 	const europa = electionOf(EUROPA, '2024-06-09');
 	const [first, second, third] = BOEBLINGEN.stations;

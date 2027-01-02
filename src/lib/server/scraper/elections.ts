@@ -280,6 +280,7 @@ export async function setElectionType(db: Db, log: Logger) {
 		['Stichwahl', 'Bürgermeisterwahl'],
 		['Kreisräte', 'Kreistagswahl'],
 		['OR', 'Ortschaftsratswahl'],
+		['Bezirksbeirat', 'Ortschaftsratswahl'],
 		['Gemeind', 'Gemeinderatswahl'],
 		['GR', 'Gemeinderatswahl'],
 		['Orts', 'Ortschaftsratswahl']
@@ -287,6 +288,20 @@ export async function setElectionType(db: Db, log: Logger) {
 	for (const [pattern, description] of overrides) {
 		const type = typeIdFor(description);
 		if (type !== undefined) await updateElectionTypeByPattern(db, type, pattern);
+	}
+
+	// An Ortschaft's election is sometimes named after the place only ("Musterdorf - Musterdorf"). What is
+	// left on the day of a Gemeinderatswahl and has no other kind of vote in its name is one of those.
+	const [ortschaft, gemeinderat] = ['Ortschaftsratswahl', 'Gemeinderatswahl'].map(typeIdFor);
+	if (ortschaft !== undefined && gemeinderat !== undefined) {
+		await db.execute(sql`
+			UPDATE ${elections} e SET election_type = ${ortschaft}
+			WHERE e.election_type IS NULL
+				AND regexp_replace(e.election_name, ' - [^-]*$', '')
+					!~* '(wahl|rat|rät|entscheid|abstimm|befrag|anhörung|test)'
+				AND EXISTS (SELECT 1 FROM ${elections} g
+					WHERE g.rs = e.rs AND g.date = e.date AND g.election_type = ${gemeinderat})
+		`);
 	}
 
 	// Ganz am Ende den Rest auf "Andere" setzen — equivalent to the R original's `LIKE '%%%'` catch-all

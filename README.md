@@ -40,7 +40,8 @@ What works today:
   Gemeinde with results, plus a `QUELLEN.txt` with the sources and the data status.
 - **Admin** (`/admin`, password from `ADMIN_PASSWORD`): starts a crawl for one election date and
   type, with live per-city progress. It runs the discovery, results, open-data import and
-  aggregation steps in order. `/admin/qualitaet` checks an election for missing or inconsistent
+  aggregation steps in order. Bürgermeister- and Ortschaftsratswahlen and Bürgerentscheide, which
+  Gemeinden hold on days of their own, can be crawled for all known dates in one go. `/admin/qualitaet` checks an election for missing or inconsistent
   data; `/admin/zeitplan` re-runs a crawl on a schedule for election night This needs a single server
   instance, because the scheduler and the crawl lock live in the process.
 
